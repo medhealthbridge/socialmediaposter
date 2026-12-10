@@ -1,0 +1,493 @@
+
+> socialmediaposter@0.1.0 test:pg
+> TEST_PG=postgres://postgres@127.0.0.1:5433 node --test --test-concurrency=1 "test/*.test.js"
+
+TAP version 13
+# Subtest: text helpers: facets use UTF-8 byte offsets, LinkedIn escaping, UTM, URL length
+ok 1 - text helpers: facets use UTF-8 byte offsets, LinkedIn escaping, UTM, URL length
+  ---
+  duration_ms: 2.717788
+  type: 'test'
+  ...
+# Subtest: parseCsv handles quotes, commas, newlines and BOM
+ok 2 - parseCsv handles quotes, commas, newlines and BOM
+  ---
+  duration_ms: 0.466656
+  type: 'test'
+  ...
+# [dry run] third
+# [dry run] second
+# Subtest: queue: posts wait in order until you click Post; Post next takes the first
+ok 3 - queue: posts wait in order until you click Post; Post next takes the first
+  ---
+  duration_ms: 280.431002
+  type: 'test'
+  ...
+# [dry run] now!
+# Subtest: Post now from the composer publishes immediately
+ok 4 - Post now from the composer publishes immediately
+  ---
+  duration_ms: 153.985327
+  type: 'test'
+  ...
+# Subtest: queued items may be incomplete; publishing validates per network
+ok 5 - queued items may be incomplete; publishing validates per network
+  ---
+  duration_ms: 203.159619
+  type: 'test'
+  ...
+# [dry run] base https://ex.com/?utm_source=mock&utm_medium=social&utm_campaign=fall
+# Subtest: per-account overrides and UTM tags are applied at publish time
+ok 6 - per-account overrides and UTM tags are applied at publish time
+  ---
+  duration_ms: 204.567006
+  type: 'test'
+  ...
+# [dry run] x
+# Subtest: partial failure: Retry only re-sends the failed account; failure alert is sent
+ok 7 - partial failure: Retry only re-sends the failed account; failure alert is sent
+  ---
+  duration_ms: 220.272667
+  type: 'test'
+  ...
+# Subtest: temporary errors get one quick retry; 401 marks the account for reconnecting
+ok 8 - temporary errors get one quick retry; 401 marks the account for reconnecting
+  ---
+  duration_ms: 215.997735
+  type: 'test'
+  ...
+# [dry run] x
+# Subtest: a publish that never finished is recovered and can be retried
+ok 9 - a publish that never finished is recovered and can be retried
+  ---
+  duration_ms: 157.020324
+  type: 'test'
+  ...
+# Subtest: users are isolated; credentials and settings are encrypted at rest
+ok 10 - users are isolated; credentials and settings are encrypted at rest
+  ---
+  duration_ms: 174.876504
+  type: 'test'
+  ...
+# Subtest: media: verifies file type by content, serves by unguessable token
+ok 11 - media: verifies file type by content, serves by unguessable token
+  ---
+  duration_ms: 141.92131
+  type: 'test'
+  ...
+# [dry run] hi
+# Subtest: duplicate, snippets, bulk import, export
+ok 12 - duplicate, snippets, bulk import, export
+  ---
+  duration_ms: 189.338698
+  type: 'test'
+  ...
+# [dry run] New: three & more https://blog.ex/three
+# Subtest: RSS: only new items are added to the queue (or posted right away)
+ok 13 - RSS: only new items are added to the queue (or posted right away)
+  ---
+  duration_ms: 204.381752
+  type: 'test'
+  ...
+# [dry run] p0
+# [dry run] p1
+# [dry run] p2
+# [dry run] p3
+# [dry run] p4
+# [dry run] p5
+# [dry run] p6
+# [dry run] p7
+# [dry run] p8
+# [dry run] p9
+# Subtest: analytics: metrics refresh, KPIs, heatmap, best times
+ok 14 - analytics: metrics refresh, KPIs, heatmap, best times
+  ---
+  duration_ms: 299.235185
+  type: 'test'
+  ...
+# Subtest: login is rate limited after repeated failures
+ok 15 - login is rate limited after repeated failures
+  ---
+  duration_ms: 327.746995
+  type: 'test'
+  ...
+# [dry run] text works without Blob
+# Subtest: a read-only host with no Blob store still runs; uploads explain what to connect
+ok 16 - a read-only host with no Blob store still runs; uploads explain what to connect
+  ---
+  duration_ms: 199.336812
+  type: 'test'
+  ...
+# [dry run] later
+# Subtest: scheduling: posts go out when due, and only once
+ok 17 - scheduling: posts go out when due, and only once
+  ---
+  duration_ms: 187.667865
+  type: 'test'
+  ...
+# [dry run] two
+# Subtest: scheduling: a post that cannot publish is marked failed, the rest still go
+ok 18 - scheduling: a post that cannot publish is marked failed, the rest still go
+  ---
+  duration_ms: 231.215048
+  type: 'test'
+  ...
+# Subtest: weekly posting times: next free slot, no double booking, timezone aware
+ok 19 - weekly posting times: next free slot, no double booking, timezone aware
+  ---
+  duration_ms: 197.422962
+  type: 'test'
+  ...
+# [dry run] evergreen
+# [dry run] evergreen
+# Subtest: evergreen posts queue their next copy after publishing, then stop
+ok 20 - evergreen posts queue their next copy after publishing, then stop
+  ---
+  duration_ms: 174.930165
+  type: 'test'
+  ...
+# Subtest: a scheduled post can be moved back to the queue and rescheduled
+ok 21 - a scheduled post can be moved back to the queue and rescheduled
+  ---
+  duration_ms: 174.58582
+  type: 'test'
+  ...
+# [dry run] hello log
+# Subtest: activity log records what happened, who did it, and problems
+ok 22 - activity log records what happened, who did it, and problems
+  ---
+  duration_ms: 339.07162
+  type: 'test'
+  ...
+# Subtest: the timer and RSS are logged under their own name
+ok 23 - the timer and RSS are logged under their own name
+  ---
+  duration_ms: 159.736627
+  type: 'test'
+  ...
+# Subtest: clip recipes: crop to fill, mute drops the audio, "keep" leaves the shape alone
+ok 24 - clip recipes: crop to fill, mute drops the audio, "keep" leaves the shape alone
+  ---
+  duration_ms: 0.468424
+  type: 'test'
+  ...
+# Subtest: setup, login, admin-only users, CSRF, settings secrets never returned
+ok 25 - setup, login, admin-only users, CSRF, settings secrets never returned
+  ---
+  duration_ms: 341.969066
+  type: 'test'
+  ...
+# [dry run] hi (+1 media)
+# [dry run] later
+# Subtest: posting flow over HTTP, media upload/serve with ranges, exports, OAuth errors
+ok 26 - posting flow over HTTP, media upload/serve with ranges, exports, OAuth errors
+  ---
+  duration_ms: 260.512312
+  type: 'test'
+  ...
+# Subtest: works when the host pre-parses the request body (Vercel helpers)
+ok 27 - works when the host pre-parses the request body (Vercel helpers)
+  ---
+  duration_ms: 143.534063
+  type: 'test'
+  ...
+# Error: Server setup problem: Set the SECRET_KEY environment variable
+#     at Server.handler (file:///home/user/socialmediaposter/src/server.js:250:111)
+#     at Server.emit (node:events:519:28)
+#     at parserOnIncoming (node:_http_server:1186:12)
+#     at HTTPParser.parserOnHeadersComplete (node:_http_common:125:17) {
+#   status: 500,
+#   expose: true
+# }
+# Error: Server setup problem: Set the SECRET_KEY environment variable
+#     at Server.handler (file:///home/user/socialmediaposter/src/server.js:250:111)
+#     at Server.emit (node:events:519:28)
+#     at parserOnIncoming (node:_http_server:1186:12)
+#     at HTTPParser.parserOnHeadersComplete (node:_http_common:125:17) {
+#   status: 500,
+#   expose: true
+# }
+# Subtest: a missing-setup error renders a readable page for browsers, JSON for the API
+ok 28 - a missing-setup error renders a readable page for browsers, JSON for the API
+  ---
+  duration_ms: 5.360385
+  type: 'test'
+  ...
+# [dry run] Hello from the assistant
+# Subtest: MCP endpoint: tools need a valid key, then drive the queue end to end
+ok 29 - MCP endpoint: tools need a valid key, then drive the queue end to end
+  ---
+  duration_ms: 288.324608
+  type: 'test'
+  ...
+# [dry run] due now
+# Subtest: cron endpoint publishes due posts for its own user only
+ok 30 - cron endpoint publishes due posts for its own user only
+  ---
+  duration_ms: 327.222812
+  type: 'test'
+  ...
+# [dry run] due
+# Subtest: CRON_SECRET runs every user, as Vercel Cron does
+ok 31 - CRON_SECRET runs every user, as Vercel Cron does
+  ---
+  duration_ms: 201.319349
+  type: 'test'
+  ...
+# Subtest: a reply that carries its own list of changes is not mistaken for a database result
+ok 32 - a reply that carries its own list of changes is not mistaken for a database result
+  ---
+  duration_ms: 152.308052
+  type: 'test'
+  ...
+# Subtest: T-MIG-01 a database from an older version gains every column it is missing
+ok 33 - T-MIG-01 a database from an older version gains every column it is missing
+  ---
+  duration_ms: 123.980421
+  type: 'test'
+  ...
+# Subtest: T-MIG-02 an upgraded database actually works — groups and threads included
+ok 34 - T-MIG-02 an upgraded database actually works — groups and threads included
+  ---
+  duration_ms: 178.465269
+  type: 'test'
+  ...
+# Subtest: Mastodon: login flow registers an app automatically, then posts with media
+ok 35 - Mastodon: login flow registers an app automatically, then posts with media
+  ---
+  duration_ms: 295.288433
+  type: 'test'
+  ...
+# Subtest: X: PKCE login, token refresh before posting, image upload
+ok 36 - X: PKCE login, token refresh before posting, image upload
+  ---
+  duration_ms: 206.667417
+  type: 'test'
+  ...
+# Subtest: LinkedIn: posts with escaped text and an uploaded image
+ok 37 - LinkedIn: posts with escaped text and an uploaded image
+  ---
+  duration_ms: 196.628659
+  type: 'test'
+  ...
+# Subtest: Meta: one login adds Facebook Pages and linked Instagram accounts; Instagram carousel
+ok 38 - Meta: one login adds Facebook Pages and linked Instagram accounts; Instagram carousel
+  ---
+  duration_ms: 3249.91816
+  type: 'test'
+  ...
+# Subtest: Threads: text post via container + publish
+ok 39 - Threads: text post via container + publish
+  ---
+  duration_ms: 198.190707
+  type: 'test'
+  ...
+# Subtest: Telegram: verifies chat, sends media group and a separate long message
+ok 40 - Telegram: verifies chat, sends media group and a separate long message
+  ---
+  duration_ms: 188.920335
+  type: 'test'
+  ...
+# Subtest: Bluesky: facets, image embed, size limit
+ok 41 - Bluesky: facets, image embed, size limit
+  ---
+  duration_ms: 175.7136
+  type: 'test'
+  ...
+# Subtest: AI assistant: Gemini by default, with its own key, model list and limits
+ok 42 - AI assistant: Gemini by default, with its own key, model list and limits
+  ---
+  duration_ms: 163.096529
+  type: 'test'
+  ...
+# Subtest: AI assistant: Gemini quota, refusal and the newer request shape are all handled
+ok 43 - AI assistant: Gemini quota, refusal and the newer request shape are all handled
+  ---
+  duration_ms: 186.524257
+  type: 'test'
+  ...
+# Subtest: AI assistant: Claude still works and keeps its own key
+ok 44 - AI assistant: Claude still works and keeps its own key
+  ---
+  duration_ms: 173.434541
+  type: 'test'
+  ...
+# Subtest: TikTok: PKCE login, creator info, chunked file upload, privacy must be chosen
+ok 45 - TikTok: PKCE login, creator info, chunked file upload, privacy must be chosen
+  ---
+  duration_ms: 3221.398908
+  type: 'test'
+  ...
+# Subtest: TikTok reports its own error bodies, which arrive with HTTP 200
+ok 46 - TikTok reports its own error bodies, which arrive with HTTP 200
+  ---
+  duration_ms: 188.413544
+  type: 'test'
+  ...
+# Subtest: YouTube: resumable upload, title from the first line, visibility choice, stats
+ok 47 - YouTube: resumable upload, title from the first line, visibility choice, stats
+  ---
+  duration_ms: 196.255526
+  type: 'test'
+  ...
+# Subtest: Pinterest: one account per board, pin posted as base64 with a link
+ok 48 - Pinterest: one account per board, pin posted as base64 with a link
+  ---
+  duration_ms: 210.967676
+  type: 'test'
+  ...
+# Subtest: agent: Gemini decides, calls the app’s tools, and reports back
+ok 49 - agent: Gemini decides, calls the app’s tools, and reports back
+  ---
+  duration_ms: 187.029276
+  type: 'test'
+  ...
+# [dry run] ready
+# Subtest: agent: publishing is off until you allow it, and tool errors are reported not thrown
+ok 50 - agent: publishing is off until you allow it, and tool errors are reported not thrown
+  ---
+  duration_ms: 207.037131
+  type: 'test'
+  ...
+# Subtest: agent: Claude drives the same tools
+ok 51 - agent: Claude drives the same tools
+  ---
+  duration_ms: 181.041039
+  type: 'test'
+  ...
+# [dry run] timed
+# Subtest: the log credits the right actor: you, the agent, the assistant or the timer
+ok 52 - the log credits the right actor: you, the agent, the assistant or the timer
+  ---
+  duration_ms: 189.765912
+  type: 'test'
+  ...
+# Subtest: threads: X and Bluesky chain replies, Mastodon too
+ok 53 - threads: X and Bluesky chain replies, Mastodon too
+  ---
+  duration_ms: 203.176898
+  type: 'test'
+  ...
+# Subtest: threads: extra parts become comments on Instagram and LinkedIn
+ok 54 - threads: extra parts become comments on Instagram and LinkedIn
+  ---
+  duration_ms: 180.427629
+  type: 'test'
+  ...
+# Subtest: threads: networks that cannot do them say so, and Telegram replies
+ok 55 - threads: networks that cannot do them say so, and Telegram replies
+  ---
+  duration_ms: 179.428649
+  type: 'test'
+  ...
+# Subtest: Google Drive: links are parsed, videos pair with their .txt, and importing stores both
+ok 56 - Google Drive: links are parsed, videos pair with their .txt, and importing stores both
+  ---
+  duration_ms: 173.038035
+  type: 'test'
+  ...
+# Subtest: Google Drive: Google’s errors are turned into instructions you can act on
+ok 57 - Google Drive: Google’s errors are turned into instructions you can act on
+  ---
+  duration_ms: 132.69631
+  type: 'test'
+  ...
+# Subtest: grammar check: fixes are reported, a clean post is left alone
+ok 58 - grammar check: fixes are reported, a clean post is left alone
+  ---
+  duration_ms: 143.306521
+  type: 'test'
+  ...
+# Subtest: T-ISO-01 every :id route refuses another account’s record
+ok 59 - T-ISO-01 every :id route refuses another account’s record
+  ---
+  duration_ms: 491.183633
+  type: 'test'
+  ...
+# Subtest: T-ISO-05 deleting what is not yours says so, instead of reporting success
+ok 60 - T-ISO-05 deleting what is not yours says so, instead of reporting success
+  ---
+  duration_ms: 313.159786
+  type: 'test'
+  ...
+# Subtest: T-ISO-02 listings, search, counts, exports and the log show only your own rows
+ok 61 - T-ISO-02 listings, search, counts, exports and the log show only your own rows
+  ---
+  duration_ms: 371.686746
+  type: 'test'
+  ...
+# Subtest: T-ISO-03 a record cannot be made to point at another account’s rows
+ok 62 - T-ISO-03 a record cannot be made to point at another account’s rows
+  ---
+  duration_ms: 270.866263
+  type: 'test'
+  ...
+# Subtest: T-PRIV-01 a member cannot become an admin or touch the user list
+ok 63 - T-PRIV-01 a member cannot become an admin or touch the user list
+  ---
+  duration_ms: 314.850825
+  type: 'test'
+  ...
+# Subtest: T-AUTH-01 sessions end when they should, and a closed install refuses signups
+ok 64 - T-AUTH-01 sessions end when they should, and a closed install refuses signups
+  ---
+  duration_ms: 457.121997
+  type: 'test'
+  ...
+# Subtest: T-AUTH-02 an assistant key and a timer key each reach one account only
+ok 65 - T-AUTH-02 an assistant key and a timer key each reach one account only
+  ---
+  duration_ms: 276.028534
+  type: 'test'
+  ...
+# Subtest: T-ISO-04 deleting an account takes its data with it and never hands the id on
+ok 66 - T-ISO-04 deleting an account takes its data with it and never hands the id on
+  ---
+  duration_ms: 341.589631
+  type: 'test'
+  ...
+# Subtest: T-VAL-01 junk input is refused cleanly, never with a crash
+ok 67 - T-VAL-01 junk input is refused cleanly, never with a crash
+  ---
+  duration_ms: 272.449209
+  type: 'test'
+  ...
+# Subtest: T-GRP-01 groups gather accounts across networks, and stay one person’s own
+ok 68 - T-GRP-01 groups gather accounts across networks, and stay one person’s own
+  ---
+  duration_ms: 387.459269
+  type: 'test'
+  ...
+# Subtest: T-GRP-02 group names are tidied, capped and never split a category in two
+ok 69 - T-GRP-02 group names are tidied, capped and never split a category in two
+  ---
+  duration_ms: 289.207389
+  type: 'test'
+  ...
+# Subtest: T-ADULT-01 an adult group cannot reach a network that bans adult content
+ok 70 - T-ADULT-01 an adult group cannot reach a network that bans adult content
+  ---
+  duration_ms: 299.068402
+  type: 'test'
+  ...
+# Subtest: T-ADULT-02 every network carries an adult policy, and the strict ones are strict
+ok 71 - T-ADULT-02 every network carries an adult policy, and the strict ones are strict
+  ---
+  duration_ms: 157.709131
+  type: 'test'
+  ...
+# Subtest: T-HOOK-01 the intake address takes a finished file in, and reaches one account only
+ok 72 - T-HOOK-01 the intake address takes a finished file in, and reaches one account only
+  ---
+  duration_ms: 290.381304
+  type: 'test'
+  ...
+1..72
+# tests 72
+# suites 0
+# pass 72
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 22380.970586

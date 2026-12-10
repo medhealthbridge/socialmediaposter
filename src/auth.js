@@ -4,6 +4,11 @@ import { validTz } from './tz.js';
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const SESSION_DAYS = 30;
+// Guesses allowed per window, from one address and at one account from anywhere.
+const LOGIN_LIMIT = { address: 5, account: 20, windowMs: 10 * 60e3 };
+// Checked against when the email is unknown, so a miss takes as long as a wrong password.
+let dummyHash;
+const unknownUserHash = () => (dummyHash ??= hashPassword(randomBytes(12).toString('hex')));
 
 export function hashPassword(pw) {
   const salt = randomBytes(16);
@@ -16,7 +21,25 @@ export function verifyPassword(pw, stored) {
 
 export function createAuth(db, { allowSignup = process.env.ALLOW_SIGNUP === '1' } = {}) {
   const publicUser = (u) => ({ id: u.id, email: u.email, tz: u.tz, is_admin: !!u.is_admin });
-  const fails = new Map(); // email|ip -> {n, until}  (per instance; good enough against casual guessing)
+  /**
+   * Count one attempt and say how many there have been in the current window. Stored in the database
+   * because serverless instances share nothing else, and counted before the password is judged so that
+   * parallel guesses cannot all slip in under the limit. The window is fixed: it does not stretch while
+   * someone keeps trying, so a stranger cannot keep the owner locked out just by continuing.
+   */
+  const bump = async (key) => {
+    const now = new Date();
+    const row = await db.get(
+      `INSERT INTO login_fails(key, n, locked_until) VALUES (?, 1, ?)
+       ON CONFLICT(key) DO UPDATE SET
+         n = CASE WHEN login_fails.locked_until < ? THEN 1 ELSE login_fails.n + 1 END,
+         locked_until = CASE WHEN login_fails.locked_until < ? THEN excluded.locked_until ELSE login_fails.locked_until END
+       RETURNING n`,
+      sha(`login|${key}`), new Date(now.getTime() + LOGIN_LIMIT.windowMs).toISOString(), now.toISOString(), now.toISOString());
+    return Number(row.n);
+  };
+  const tooMany = () => httpError(429, 'too many attempts, try again in a few minutes');
+
 
   const auth = {
     userCount: async () => (await db.get('SELECT COUNT(*) AS n FROM users')).n,
@@ -44,15 +67,13 @@ export function createAuth(db, { allowSignup = process.env.ALLOW_SIGNUP === '1' 
 
     async login({ email, password }, ip = '') {
       email = String(email || '').trim().toLowerCase();
-      const key = `${email}|${ip}`;
-      const f = fails.get(key);
-      if (f && f.n >= 5 && f.until > Date.now()) throw httpError(429, 'too many attempts, try again in a few minutes');
+      // From one address first, so a single noisy address cannot use up the account's allowance.
+      if (await bump(`${email}|${ip}`) > LOGIN_LIMIT.address) throw tooMany();
+      if (await bump(email) > LOGIN_LIMIT.account) throw tooMany();
       const u = await db.get('SELECT * FROM users WHERE email=?', email);
-      if (!u || !verifyPassword(String(password || ''), u.password_hash)) {
-        fails.set(key, { n: (f?.n || 0) + 1, until: Date.now() + 10 * 60e3 });
-        throw httpError(401, 'invalid email or password');
-      }
-      fails.delete(key);
+      const right = verifyPassword(String(password || ''), u ? u.password_hash : unknownUserHash());
+      if (!u || !right) throw httpError(401, 'invalid email or password');
+      await db.run('DELETE FROM login_fails WHERE key=?', sha(`login|${email}|${ip}`));
       const token = randomBytes(32).toString('hex');
       await db.run('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES (?,?,?)', sha(token), u.id, new Date(Date.now() + SESSION_DAYS * 864e5).toISOString());
       return { token, user: publicUser(u), maxAge: SESSION_DAYS * 86400 };
@@ -65,7 +86,11 @@ export function createAuth(db, { allowSignup = process.env.ALLOW_SIGNUP === '1' 
     },
 
     logout: (token) => db.run('DELETE FROM sessions WHERE token_hash=?', sha(token || '')),
-    purgeExpired: () => db.run('DELETE FROM sessions WHERE expires_at <= ?', new Date().toISOString()),
+    async purgeExpired() {
+      const now = new Date().toISOString();
+      await db.run('DELETE FROM login_fails WHERE locked_until <= ?', now);
+      return db.run('DELETE FROM sessions WHERE expires_at <= ?', now);
+    },
     listUsers: async () => (await db.all('SELECT * FROM users ORDER BY id')).map(publicUser),
     deleteUser: (id) => db.run('DELETE FROM users WHERE id=? AND is_admin=0', id),
     async setTz(id, tz) {

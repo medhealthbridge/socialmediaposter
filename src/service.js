@@ -653,8 +653,10 @@ const whenFrom = (body, slot) => {
           results.push({ id: p.id, status: p.status });
           if (p.status !== 'failed') await svc.recycle(row.user_id, p, now);
         } catch (e) {
-          // Keep going: one bad post must not stop the rest.
-          await db.run("UPDATE posts SET status='failed' WHERE id=? AND status IN ('scheduled','publishing')", row.id);
+          // Another timer (or a click) got there first. It owns the post now, so leave it entirely alone.
+          if (e.status === 409) { results.push({ id: row.id, status: 'skipped', error: e.message }); continue; }
+          // Keep going: one bad post must not stop the rest. Only a post nobody has claimed can be failed here.
+          await db.run("UPDATE posts SET status='failed' WHERE id=? AND status='scheduled'", row.id);
           results.push({ id: row.id, status: 'failed', error: e.message });
         }
       }

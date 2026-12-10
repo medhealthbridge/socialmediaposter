@@ -13,6 +13,7 @@
  * neither, it waits in the queue for you to pick.
  */
 import { httpError } from './errors.js';
+import { safeFetch } from './netguard.js';
 
 const MAX_TEXT = 20_000;
 
@@ -33,8 +34,8 @@ export function createIntake({ svc, events, ai }) {
         let parsed;
         try { parsed = new URL(url); } catch { throw httpError(400, `"${String(url).slice(0, 80)}" is not a URL`); }
         if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw httpError(400, 'media URLs must be http or https');
-        const res = await fetch(parsed, { signal: AbortSignal.timeout(300_000) }).catch((e) => {
-          throw httpError(502, `could not fetch ${parsed.hostname}: ${e.cause?.code || e.message}`);
+        const res = await safeFetch(parsed).catch((e) => {
+          throw e.status ? e : httpError(502, `could not fetch ${parsed.hostname}: ${e.cause?.code || e.code || e.message}`);
         });
         if (!res.ok || !res.body) throw httpError(502, `${parsed.hostname} answered ${res.status}`);
         media.push(await svc.media.fromStream(uid, res.body, {

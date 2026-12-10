@@ -25,7 +25,7 @@ npm start            # → http://localhost:3000   (SQLite + files in ./data)
 
 To run it on a server with HTTPS, edit the domain in `docker-compose.yml` and run `docker compose up -d`.
 
-Optional environment variables: `PORT`, `HOST`, `DATABASE_URL` (use Postgres instead of SQLite), `BLOB_READ_WRITE_TOKEN`, `SECRET_KEY`, `ALLOW_SIGNUP=1`, `COOKIE_SECURE=1`.
+Optional environment variables: `PORT`, `HOST`, `DATABASE_URL` (use Postgres instead of SQLite), `BLOB_READ_WRITE_TOKEN`, `SECRET_KEY`, `ALLOW_SIGNUP=1`, `COOKIE_SECURE=1`. `ALLOW_PRIVATE_URLS=1` lets intake and RSS feeds fetch addresses on your own network (a video tool on the same LAN); it is off by default so a leaked intake key cannot be used to reach internal services. See `.env.example`.
 
 ## Connecting networks
 
@@ -78,7 +78,7 @@ The app has no clock of its own (that is what lets it run on Vercel's free plan)
 
 - **Vercel's own timer** is already set up, but only once a day: Vercel's free Hobby plan allows one cron run per day, and a deployment asking for more is rejected outright. That daily run is a safety net, not the main mechanism. (On a Pro plan you can change `crons` in `vercel.json` to `0 * * * *` for hourly.)
 - **Easiest:** open **Settings → Scheduling**, copy your private timer address, and paste it into a free account at [cron-job.org](https://cron-job.org) set to every 15 minutes. The page then shows "Working — last automatic run 2 minutes ago".
-- **On Vercel:** add an environment variable `CRON_SECRET` (any long random text) and redeploy. `vercel.json` already asks Vercel to call `/api/cron` hourly; Vercel sends that secret for you. The free plan allows one cron run per day, so use the option above as well if you want finer timing.
+- **On Vercel:** add an environment variable `CRON_SECRET` (any long random text) and redeploy. `vercel.json` already asks Vercel to call `/api/cron` once a day (all the free plan allows); Vercel sends that secret for you. The free plan allows one cron run per day, so use the option above as well if you want finer timing.
 
 Without a timer nothing is lost — scheduled posts simply wait in the app until you publish them.
 

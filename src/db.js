@@ -19,6 +19,8 @@ const schema = (pg) => {
     is_admin INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT ${now});
   CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS login_fails (
+    key TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, locked_until TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS settings (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (user_id, key));
   CREATE TABLE IF NOT EXISTS accounts (

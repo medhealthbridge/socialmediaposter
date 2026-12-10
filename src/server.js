@@ -236,7 +236,12 @@ export function createHandler(ctxOrFactory) {
   let routes = null;
 
   return async function handler(req, res) {
-    const headers = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'content-security-policy': CSP };
+    const headers = {
+      'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'content-security-policy': CSP,
+      'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    };
+    // Only on a request that arrived over HTTPS: over plain HTTP browsers ignore it, and it must not be promised there.
+    if (req.headers['x-forwarded-proto']?.split(',')[0].trim() === 'https' || req.socket?.encrypted) headers['strict-transport-security'] = 'max-age=31536000';
     const send = (code, body, type = 'application/json; charset=utf-8', extra = {}) => {
       res.writeHead(code, { ...headers, 'content-type': type, 'cache-control': 'no-store', ...extra });
       res.end(body === undefined || body === null ? '' : typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));

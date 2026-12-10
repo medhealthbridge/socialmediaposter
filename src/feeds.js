@@ -1,4 +1,4 @@
-import { request } from './providers/http.js';
+import { safeFetch } from './netguard.js';
 import { httpError } from './errors.js';
 
 const decode = (s) => String(s || '')
@@ -8,6 +8,21 @@ const decode = (s) => String(s || '')
   .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
   .replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
   .replace(/\s+/g, ' ').trim();
+const UA = { 'user-agent': 'SocialPoster/1.0 (+RSS)', accept: 'application/rss+xml, application/atom+xml, text/xml, */*' };
+const MAX_FEED = 2 * 1024 * 1024;
+/** Read a feed from an address the user typed: public addresses only, and never more than a feed could need. */
+async function readFeed(href) {
+  const res = await safeFetch(href, { headers: UA, timeout: 20_000 });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText || 'error'}`.trim());
+  const chunks = [];
+  let n = 0;
+  for await (const c of res.body ?? []) {
+    n += c.length;
+    if (n > MAX_FEED) throw new Error('that feed is larger than 2 MB');
+    chunks.push(c);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
 const tag = (block, name) => { const m = block.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, 'i')); return m ? m[1] : ''; };
 
 /** Minimal RSS 2.0 / Atom parser — enough for blogs, YouTube channels, podcasts, news sites. */
@@ -31,7 +46,6 @@ export function parseFeed(xml) {
 export function createFeeds(svc) {
   const db = svc.db;
   const view = (f) => ({ ...f, account_ids: JSON.parse(f.account_ids), seen: undefined, enabled: !!f.enabled });
-  const UA = { 'user-agent': 'SocialPoster/1.0 (+RSS)', accept: 'application/rss+xml, application/atom+xml, text/xml, */*' };
 
   const feeds = {
     list: async (uid) => (await db.all('SELECT * FROM feeds WHERE user_id=? ORDER BY id', uid)).map(view),
@@ -52,7 +66,7 @@ export function createFeeds(svc) {
       try { url = new URL(String(b.url).trim()); if (!/^https?:$/.test(url.protocol)) throw 0; } catch { throw httpError(400, 'enter a valid feed URL'); }
       const c = await feeds.clean(uid, b);
       let parsed;
-      try { parsed = parseFeed((await request(url.href, { headers: UA, timeout: 20_000 })).data.raw); }
+      try { parsed = parseFeed(await readFeed(url.href)); }
       catch (e) { throw httpError(400, `could not read that feed: ${e.message}`); }
       if (!parsed.items.length && !parsed.title) throw httpError(400, 'that URL is not an RSS or Atom feed');
       // Existing items are marked as seen, so only future items are posted.
@@ -72,8 +86,7 @@ export function createFeeds(svc) {
     /** Fetch one feed; new items go to the queue (or are published right away in "now" mode). */
     async poll(f) {
       try {
-        const { data } = await request(f.url, { headers: UA, timeout: 20_000 });
-        const { items } = parseFeed(data.raw);
+        const { items } = parseFeed(await readFeed(f.url));
         const seen = new Set(JSON.parse(f.seen));
         const fresh = items.filter((i) => !seen.has(i.id)).slice(0, 5).reverse();
         // Mark as seen first so two overlapping checks never create duplicates.

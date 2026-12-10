@@ -7,6 +7,9 @@ import { openDb } from '../src/db.js';
 import { createVault } from '../src/vault.js';
 import { createContext } from '../src/server.js';
 
+// Fixtures live on localhost; the guard that refuses local addresses is tested in hardening.test.js.
+process.env.ALLOW_PRIVATE_URLS ??= '1';
+
 /**
  * A fresh database per test. SQLite in memory by default; set TEST_PG=postgres://user@host:port
  * to run the same tests against a real Postgres (a new database is created for each test).
