@@ -76,6 +76,7 @@ export const provider = {
     const { title, description } = splitPin(text);
     const link = (text.match(/https?:\/\/[^\s<>"']+/) || [])[0];
     const { data } = await request(`${endpoints.api}/v5/pins`, {
+      once: true,
       headers: { authorization: `Bearer ${c.accessToken}` },
       json: {
         board_id: c.boardId, title: title || undefined, description: description || undefined, link,

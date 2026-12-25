@@ -1,5 +1,9 @@
-import { request, waitFor, ProviderError } from './http.js';
+import { request, waitFor, ProviderError, stillWorking } from './http.js';
 import { hashtagCount, urlsIn } from './text.js';
+
+/** The first Graph API version that can put Facebook's "AI info" label on something. */
+const LABEL_VERSION = 27;
+const labelVersion = (app) => (parseFloat(v(app).slice(1)) >= LABEL_VERSION ? v(app) : `v${LABEL_VERSION}.0`);
 
 export const endpoints = { www: 'https://www.facebook.com', graph: 'https://graph.facebook.com', video: 'https://graph-video.facebook.com' };
 const DEFAULT_VERSION = 'v23.0';
@@ -43,32 +47,81 @@ export const connector = {
   },
 };
 
+/**
+ * Facebook can only label a video as made with AI while it is being published as a reel, so a
+ * labelled video goes up that way: open an upload, send the file, then publish it.
+ */
+async function publishReel({ config, app, text, video }) {
+  const url = `${endpoints.graph}/${labelVersion(app)}/${config.pageId}/video_reels`;
+  const { data: up } = await request(url, { json: { upload_phase: 'start', access_token: config.token } });
+  await request(up.upload_url, {
+    method: 'POST', body: await video.read(), timeout: 600_000,
+    headers: { authorization: `OAuth ${config.token}`, offset: '0', file_size: String(video.size), 'content-type': 'application/octet-stream' },
+  });
+  const page = { id: up.video_id, url: `https://www.facebook.com/reel/${up.video_id}`, ref: up.video_id };
+  let sent = false;
+  try {
+    await request(url, { once: true, form: { access_token: config.token, video_id: up.video_id, upload_phase: 'finish', video_state: 'PUBLISHED', description: text, is_ai_generated: 'true' } });
+    sent = true;
+    await waitFor(async () => {
+      const { data } = await request(`${endpoints.graph}/${labelVersion(app)}/${up.video_id}`, { query: { access_token: config.token, fields: 'status' } });
+      const s = data.status || {};
+      const bad = [s.uploading_phase, s.processing_phase, s.publishing_phase].find((x) => x?.status === 'error');
+      if (bad || s.video_status === 'error' || s.video_status === 'upload_failed') {
+        throw new ProviderError(`400 Facebook could not publish the reel: ${bad?.error?.message || bad?.errors?.[0]?.message || s.video_status || 'unknown error'}`, 400);
+      }
+      return /^complete/.test(s.publishing_phase?.status || '') || s.video_status === 'ready';
+    }, { tries: 60, every: 3000, what: 'Facebook reel processing', patient: true });
+  } catch (e) {
+    // Facebook has it and has not said no. Calling that a failure would invite a second copy.
+    if (sent && e.status !== 400) return { ...page, note: stillWorking('Facebook') };
+    // Shape, size, length and frame rate.
+    if (e.codes?.some((c) => [1363040, 1363127, 1363128, 1363129].includes(Number(c))) || /aspect ratio|resolution|duration|frame rate/i.test(e.message)) {
+      e.message += ' — a labelled video has to be a reel: upright (9:16) and 3 to 90 seconds. For any other video, turn the AI label off here and add it on Facebook by hand.';
+    }
+    throw e;
+  }
+  return page;
+}
+
+/** Pictures and text get the label just after they are published. The post is out either way. */
+async function labelPost({ config, app, id }) {
+  try {
+    await request(`${endpoints.graph}/${labelVersion(app)}/${id}`, { form: { access_token: config.token, is_ai_generated: 'true' } });
+    return {};
+  } catch (e) {
+    return { note: `published, but Facebook did not take the AI label (${e.message}). Add it by hand on the post.` };
+  }
+}
+
 export const facebook = {
   id: 'facebook', label: 'Facebook Page', color: '#0866ff', limit: 63206,
   adult: 'no',
   media: { max: 10, video: true, videoAlone: true },
   thread: 'comment',
+  aiLabel: 'auto',
   connector: 'meta',
   async comment({ config, app, text, replyTo }) {
-    const { data } = await request(`${endpoints.graph}/${v(app)}/${replyTo}/comments`, { form: { access_token: config.token, message: text } });
+    const { data } = await request(`${endpoints.graph}/${v(app)}/${replyTo}/comments`, { once: true, form: { access_token: config.token, message: text } });
     return { id: data.id, url: null, ref: replyTo };
   },
-  async publish({ config, app, text, media }) {
+  async publish({ config, app, text, media, aiLabel }) {
     const g = `${endpoints.graph}/${v(app)}`;
     const token = config.token;
     const video = media.find((m) => m.mime.startsWith('video/'));
+    if (video && aiLabel) return publishReel({ config, app, text, video });
     if (video) {
       const fd = new FormData();
       fd.append('access_token', token); fd.append('description', text); fd.append('source', await video.blob(), video.filename);
-      const { data } = await request(`${endpoints.video}/${v(app)}/${config.pageId}/videos`, { form: fd, timeout: 600_000 });
+      const { data } = await request(`${endpoints.video}/${v(app)}/${config.pageId}/videos`, { once: true, form: fd, timeout: 600_000 });
       return { id: data.id, url: `https://www.facebook.com/${data.id}`, ref: data.id };
     }
     if (media.length === 1) {
       const fd = new FormData();
       fd.append('access_token', token); fd.append('caption', text); fd.append('source', await media[0].blob(), media[0].filename);
-      const { data } = await request(`${g}/${config.pageId}/photos`, { form: fd });
+      const { data } = await request(`${g}/${config.pageId}/photos`, { once: true, form: fd });
       const id = data.post_id || data.id;
-      return { id, url: `https://www.facebook.com/${id}`, ref: id };
+      return { id, url: `https://www.facebook.com/${id}`, ref: id, ...(aiLabel && await labelPost({ config, app, id })) };
     }
     const form = { access_token: token, message: text };
     if (media.length > 1) {
@@ -82,8 +135,8 @@ export const facebook = {
       const link = urlsIn(text)[0];
       if (link) form.link = link;
     }
-    const { data } = await request(`${g}/${config.pageId}/feed`, { form });
-    return { id: data.id, url: `https://www.facebook.com/${data.id}`, ref: data.id };
+    const { data } = await request(`${g}/${config.pageId}/feed`, { once: true, form });
+    return { id: data.id, url: `https://www.facebook.com/${data.id}`, ref: data.id, ...(aiLabel && await labelPost({ config, app, id: data.id })) };
   },
   async metrics({ config, app, remoteId }) {
     const { data } = await request(`${endpoints.graph}/${v(app)}/${remoteId}`, { query: { access_token: config.token, fields: 'reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares' } });
@@ -104,13 +157,14 @@ export const instagram = {
   adult: 'no',
   media: { max: 10, video: true, required: true, imageTypes: ['image/jpeg'] },
   thread: 'comment',
+  aiLabel: 'auto',
   connector: 'meta',
   async comment({ config, app, text, replyTo }) {
-    const { data } = await request(`${endpoints.graph}/${v(app)}/${replyTo}/comments`, { form: { access_token: config.token, message: text } });
+    const { data } = await request(`${endpoints.graph}/${v(app)}/${replyTo}/comments`, { once: true, form: { access_token: config.token, message: text } });
     return { id: data.id, url: null, ref: replyTo };
   },
   validate(text) { if (hashtagCount(text) > 30) return 'Instagram allows at most 30 hashtags'; },
-  async publish({ config, app, text, media }) {
+  async publish({ config, app, text, media, aiLabel }) {
     if (!media.length) throw new ProviderError('400 Instagram posts need at least one image or video', 400);
     const g = `${endpoints.graph}/${v(app)}`;
     const token = config.token;
@@ -119,20 +173,22 @@ export const instagram = {
       const { data } = await request(`${g}/${id}`, { query: { access_token: token, fields: 'status_code,status' } });
       if (data.status_code === 'ERROR') throw new ProviderError(`400 Instagram rejected the media: ${data.status || 'unknown error'}`, 400);
       return data.status_code === 'FINISHED';
-    }, { tries: 100, every: 3000, what: 'Instagram media processing' });
+    }, { tries: 80, every: 3000, what: 'Instagram media processing' });
     const item = (m, extra) => {
       if (m.mime.startsWith('image/') && m.mime !== 'image/jpeg') throw new ProviderError(`400 Instagram only accepts JPEG images (${m.filename})`, 400);
       return m.mime.startsWith('video/') ? { media_type: extra.is_carousel_item ? 'VIDEO' : 'REELS', video_url: publicUrlOf(m, 'Instagram'), ...extra } : { image_url: publicUrlOf(m, 'Instagram'), ...extra };
     };
+    // The "AI info" label goes on the outer container; Instagram refuses it on a carousel's children.
+    const label = aiLabel ? { is_ai_generated: 'true' } : {};
     let id;
-    if (media.length === 1) id = await container(item(media[0], { caption: text }));
+    if (media.length === 1) id = await container(item(media[0], { caption: text, ...label }));
     else {
       const children = [];
       for (const m of media) { const c = await container(item(m, { is_carousel_item: true })); await ready(c); children.push(c); }
-      id = await container({ media_type: 'CAROUSEL', children: children.join(','), caption: text });
+      id = await container({ media_type: 'CAROUSEL', children: children.join(','), caption: text, ...label });
     }
     await ready(id);
-    const { data } = await request(`${g}/${config.igId}/media_publish`, { form: { access_token: token, creation_id: id } });
+    const { data } = await request(`${g}/${config.igId}/media_publish`, { once: true, form: { access_token: token, creation_id: id } });
     let url = null;
     try { url = (await request(`${g}/${data.id}`, { query: { access_token: token, fields: 'permalink' } })).data.permalink; } catch { /* cosmetic */ }
     return { id: data.id, url, ref: data.id };

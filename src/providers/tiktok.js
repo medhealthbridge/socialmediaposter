@@ -1,4 +1,4 @@
-import { request, waitFor, ProviderError } from './http.js';
+import { request, waitFor, ProviderError, stillWorking } from './http.js';
 import { graphemes } from './text.js';
 import { publicUrlOf } from './meta.js';
 
@@ -35,6 +35,7 @@ export const connector = {
       'At TikTok for Developers, create an app and add the “Content Posting API” product. Turn on “Direct Post”.',
       'Add the Login Kit product, and under it add the Redirect URI shown below (needs HTTPS).',
       'Request the scopes user.info.basic and video.publish.',
+      'To post pictures, open “URL properties” and verify the domain this app runs on (TikTok gives you one DNS record to add). Videos don’t need it.',
       'Copy the Client key and Client secret here.',
       'Note: until TikTok audits your app, every post it makes is visible only to you. That is TikTok’s rule, not a bug.',
     ],
@@ -72,6 +73,7 @@ const PRIVACY_LABEL = {
 export const provider = {
   id: 'tiktok', label: 'TikTok', color: '#010101', limit: 2200, length: graphemes,
   adult: 'no',
+  aiLabel: 'auto',
   media: { max: 35, video: true, required: true, videoAlone: true },
   connector: 'tiktok',
   // TikTok requires the privacy choice to be made by the person, with no default.
@@ -88,7 +90,7 @@ export const provider = {
     }];
   },
 
-  async publish({ config, app, text, media, saveConfig }) {
+  async publish({ config, app, text, media, saveConfig, aiLabel }) {
     const c = await fresh(config, app, saveConfig);
     if (!c.privacyLevel) throw new ProviderError('400 Choose who can see your TikTok posts first: Accounts → ⋯ → Post settings', 400);
     const info = await creatorInfo(c.accessToken);
@@ -104,7 +106,7 @@ export const provider = {
       const chunkSize = single ? video.size : CHUNK;
       const chunks = single ? 1 : Math.floor(video.size / chunkSize);
       const { data } = await call(`${endpoints.api}/v2/post/publish/video/init/`, {
-        json: { post_info, source_info: { source: 'FILE_UPLOAD', video_size: video.size, chunk_size: chunkSize, total_chunk_count: chunks } },
+        json: { post_info: { ...post_info, ...(aiLabel && { is_aigc: true }) }, source_info: { source: 'FILE_UPLOAD', video_size: video.size, chunk_size: chunkSize, total_chunk_count: chunks } },
       }, c.accessToken);
       publishId = data.data.publish_id;
       const buf = await video.read();
@@ -112,28 +114,36 @@ export const provider = {
         const start = i * chunkSize;
         const end = i === chunks - 1 ? video.size - 1 : start + chunkSize - 1;
         await request(data.data.upload_url, {
-          method: 'PUT', body: buf.subarray(start, end + 1), timeout: 600_000,
+          once: i === chunks - 1, method: 'PUT', body: buf.subarray(start, end + 1), timeout: 600_000,
           headers: { 'content-type': video.mime, 'content-range': `bytes ${start}-${end}/${video.size}` },
         });
       }
     } else {
-      // TikTok fetches photos from a public address; it cannot receive them directly.
+      // TikTok fetches photos itself, only from an address you have proved is yours, and never
+      // through a redirect. So it gets this app's own address, not the storage behind it.
       const { data } = await call(`${endpoints.api}/v2/post/publish/content/init/`, {
+        once: true,
         json: {
-          media_type: 'PHOTO', post_mode: 'DIRECT_POST',
+          media_type: 'PHOTO', post_mode: 'DIRECT_POST', ...(aiLabel && { is_aigc: true }),
           post_info: { ...post_info, title: text.slice(0, 90), description: text.slice(0, 4000) },
-          source_info: { source: 'PULL_FROM_URL', photo_cover_index: 0, photo_images: media.map((m) => publicUrlOf(m, 'TikTok')) },
+          source_info: { source: 'PULL_FROM_URL', photo_cover_index: 0, photo_images: media.map((m) => publicUrlOf({ url: m.ownUrl || m.url }, 'TikTok')) },
         },
       }, c.accessToken);
       publishId = data.data.publish_id;
     }
 
-    const done = await waitFor(async () => {
+    const finished = async () => {
       const { data } = await call(`${endpoints.api}/v2/post/publish/status/fetch/`, { json: { publish_id: publishId } }, c.accessToken);
       const s = data.data;
       if (s.status === 'FAILED') throw new ProviderError(`400 TikTok could not publish this: ${s.fail_reason || 'unknown reason'}`, 400);
       return s.status === 'PUBLISH_COMPLETE' ? s : null;
-    }, { tries: 100, every: 3000, what: 'TikTok publishing' });
+    };
+    let done;
+    try { done = await waitFor(finished, { tries: 60, every: 3000, what: 'TikTok publishing', patient: true }); } catch (e) {
+      // TikTok has it and has not said no. Calling that a failure would invite a second copy.
+      if (e.status === 400) throw e;
+      return { id: publishId, url: null, note: stillWorking('TikTok') };
+    }
 
     const postId = done.publicaly_available_post_id?.[0] || done.publicly_available_post_id?.[0];
     return { id: postId || publishId, url: postId && c.username ? `https://www.tiktok.com/@${c.username}/video/${postId}` : null };

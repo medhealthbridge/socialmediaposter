@@ -366,7 +366,7 @@ export function createHandler(ctxOrFactory) {
         }
       }
 
-      // Uploaded media on disk (public: Instagram/Threads fetch it from here).
+      // Uploaded media (public: Instagram, Threads and TikTok fetch it from here).
       const mm = /^\/media\/([\w-]+\.\w+)$/.exec(path);
       if (mm) {
         const f = await svc.media.lookup(mm[1]);
@@ -378,12 +378,13 @@ export function createHandler(ctxOrFactory) {
           let end = range[1] && range[2] ? Number(range[2]) : f.size - 1;
           start = Math.max(0, start); end = Math.min(end, f.size - 1);
           if (start > end) { res.writeHead(416, { 'content-range': `bytes */${f.size}` }); return res.end(); }
+          const part = await f.stream({ start, end });
           res.writeHead(206, { ...base, 'content-range': `bytes ${start}-${end}/${f.size}`, 'content-length': end - start + 1 });
-          return f.stream({ start, end }).pipe(res);
+          return part.pipe(res);
         }
+        const whole = req.method === 'HEAD' ? null : await f.stream();
         res.writeHead(200, { ...base, 'content-length': f.size });
-        if (req.method === 'HEAD') return res.end();
-        return f.stream().pipe(res);
+        return whole ? whole.pipe(res) : res.end();
       }
 
       // Static UI (on Vercel these files are served by the CDN instead).

@@ -24,7 +24,7 @@ export const telegram = {
     const link = (id) => (config.username && id ? `https://t.me/${config.username}/${id}` : null);
     const kind = (m) => (m.mime.startsWith('video/') ? 'video' : m.mime === 'image/gif' ? 'animation' : 'photo');
     if (!media.length) {
-      const { data } = await request(`${api}/sendMessage`, { json: { chat_id: config.chatId, text, ...reply } });
+      const { data } = await request(`${api}/sendMessage`, { once: true, json: { chat_id: config.chatId, text, ...reply } });
       return { id: String(data.result.message_id), url: link(data.result.message_id), ref: data.result.message_id };
     }
     const caption = text.length <= 1024 ? text : undefined; // captions are limited to 1024 chars
@@ -36,17 +36,17 @@ export const telegram = {
       if (caption) fd.append('caption', caption);
       if (replyTo) fd.append('reply_parameters', JSON.stringify({ message_id: Number(replyTo) }));
       fd.append(k, await m.blob(), m.filename);
-      const { data } = await request(`${api}/send${k[0].toUpperCase() + k.slice(1)}`, { form: fd });
+      const { data } = await request(`${api}/send${k[0].toUpperCase() + k.slice(1)}`, { once: true, form: fd });
       first = data.result.message_id;
     } else {
       const fd = new FormData();
       fd.append('chat_id', config.chatId);
       fd.append('media', JSON.stringify(media.map((m, i) => ({ type: kind(m) === 'video' ? 'video' : 'photo', media: `attach://f${i}`, ...(i === 0 && caption && { caption }) }))));
       for (let i = 0; i < media.length; i++) fd.append(`f${i}`, await media[i].blob(), media[i].filename);
-      const { data } = await request(`${api}/sendMediaGroup`, { form: fd });
+      const { data } = await request(`${api}/sendMediaGroup`, { once: true, form: fd });
       first = data.result[0].message_id;
     }
-    if (!caption) await request(`${api}/sendMessage`, { json: { chat_id: config.chatId, text } });
+    if (!caption) await request(`${api}/sendMessage`, { once: true, json: { chat_id: config.chatId, text } });
     return { id: String(first), url: link(first), ref: first };
   },
 };
@@ -65,13 +65,13 @@ export const discord = {
   async publish({ config, text, media }) {
     const url = `${config.webhookUrl}${config.webhookUrl.includes('?') ? '&' : '?'}wait=true`;
     if (!media.length) {
-      const { data } = await request(url, { json: { content: text } });
+      const { data } = await request(url, { once: true, json: { content: text } });
       return { id: data.id, url: null };
     }
     const fd = new FormData();
     fd.append('payload_json', JSON.stringify({ content: text }));
     for (let i = 0; i < media.length; i++) fd.append(`files[${i}]`, await media[i].blob(), media[i].filename);
-    const { data } = await request(url, { form: fd });
+    const { data } = await request(url, { once: true, form: fd });
     return { id: data.id, url: null };
   },
 };
@@ -87,6 +87,7 @@ export const webhook = {
   ],
   async publish({ config, text, media, account }) {
     await request(config.url, {
+      once: true,
       headers: config.secret ? { 'x-webhook-secret': config.secret } : {},
       json: { text, account: account?.name, media: media.map((m) => ({ url: m.url, mime: m.mime, alt: m.alt, filename: m.filename })) },
     });

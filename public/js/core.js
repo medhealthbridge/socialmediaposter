@@ -188,7 +188,10 @@ export function toast(msg, kind = '') {
   const t = document.createElement('div');
   t.className = `toast ${kind}`;
   t.innerHTML = `${kind === 'ok' ? icon('check') : kind === 'bad' ? icon('alert') : ''}<span>${esc(msg)}</span>`;
-  $('#toasts').append(t);
+  const box = $('#toasts');
+  box.append(t);
+  // An open window covers everything else on the page, so bring the messages back on top of it.
+  if (box.showPopover) { if (box.matches(':popover-open')) box.hidePopover(); box.showPopover(); }
   setTimeout(() => t.remove(), kind === 'bad' ? 7000 : 3500);
 }
 export const toastError = (e) => toast(e.message || String(e), 'bad');

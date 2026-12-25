@@ -1,4 +1,5 @@
-import { $, api, state, esc, icon, toast, modal, debounce, refreshCounts, busy } from '../core.js';
+import { $, $$, api, state, esc, icon, toast, modal, debounce, refreshCounts, busy, avatar, netLabel, countFor, fmt, fromLocalInput, uploadFile, NEEDS_BLOB } from '../core.js';
+import { openPack, addPack, addDays } from '../packs.js';
 import { postItem, postAction, publishToast } from './postcard.js';
 
 const TABS = [['queued', 'Queue'], ['scheduled', 'Scheduled'], ['published', 'Published'], ['failed', 'Needs attention'], ['all', 'All']];
@@ -49,6 +50,8 @@ export async function render(root, qs) {
 
 function importExport(after) {
   modal({ title: 'Import & export', wide: true, body: `
+    <div id="packBox" class="col"></div>
+    <div class="divider"></div>
     <h3>Add many posts from a CSV</h3>
     <p class="text-2 small">Up to 500 rows, added to the end of your queue. Columns: <code>text</code> and <code>accounts</code> (account names separated by <code>;</code>).</p>
     <textarea id="csv" rows="7" style="font-family:ui-monospace,monospace;font-size:12.5px" placeholder='text,accounts\n"Hello world!","My Bluesky;My Mastodon"\n"Another one","My Bluesky"'></textarea>
@@ -59,6 +62,7 @@ function importExport(after) {
     <p class="text-2 small">Download your posts and results (including likes, reposts and replies).</p>
     <div class="row"><a class="btn" href="/api/export.csv" download>${icon('download')} History (CSV)</a><a class="btn" href="/api/export.json" download>${icon('download')} Everything (JSON)</a></div>`,
   onOpen: (d) => {
+    contentPack($('#packBox', d), d, after);
     $('#csvFile', d).onchange = async (e) => { $('#csv', d).value = await e.target.files[0].text(); };
     $('#doImport', d).onclick = async (e) => {
       const b = e.currentTarget; b.classList.add('loading');
@@ -69,4 +73,113 @@ function importExport(after) {
       } catch (err) { toast(err.message, 'bad'); } finally { b.classList.remove('loading'); }
     };
   } });
+}
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Add a content pack: a .zip of finished posts. They go to the queue, where nothing is
+ * published until you post it, unless you choose dates here.
+ */
+function contentPack(box, dialog, after) {
+  // An 18+ group is kept apart from everything else, so it never takes part in this.
+  const adult = new Set((state.adultGroups || []).map((g) => g.toLowerCase()));
+  const accounts = state.accounts.filter((a) => !(a.groups || []).some((g) => adult.has(g.toLowerCase())));
+  const picked = new Set();
+  let pack = null, running = false, stop = false;
+
+  box.innerHTML = `<h3>Add a content pack</h3>
+    <p class="text-2 small">A .zip of finished posts. They wait in your queue, and nothing goes out until you post it.</p>
+    <input type="file" id="packFile" accept=".zip,application/zip" aria-label="Content pack (.zip)" style="max-width:320px">
+    <div id="packForm" class="col" hidden></div><div id="packRes" aria-live="polite"></div>`;
+  const form = $('#packForm', box), res = $('#packRes', box);
+
+  const chosen = () => { const w = Number($('#packWeek', form).value); return w ? pack.posts.filter((p) => p.week === w) : pack.posts; };
+  const dated = () => $('#packWhen .on', form)?.dataset.w === 'dates' && picked.size > 0;
+  function redraw() {
+    const n = chosen().length;
+    $$('.chip', form).forEach((c) => { const on = picked.has(Number(c.dataset.id)); c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
+    const types = accounts.filter((a) => picked.has(a.id)).map((a) => a.type), twice = types.find((t, i) => types.indexOf(t) !== i);
+    $('#packNone', form).textContent = !accounts.length ? 'No accounts connected yet. The posts will wait in your queue. Add the same pack again once you have connected some.'
+      : !picked.size ? 'None picked: the posts will wait in your queue without accounts. Add the same pack again later to give them some.'
+      : twice ? `You picked more than one ${netLabel(twice)} account. The same post on several accounts of one network can be treated as spam, so it is safer to give each account its own posts.` : '';
+    $('#packWhen', form).hidden = !picked.size;
+    $('#packDates', form).hidden = !dated();
+    if (dated()) {
+      const from = $('#packDay', form).value;
+      $('#packSpan', form).innerHTML = from ? `These go out <b>by themselves</b>, one a day until ${esc(fmt.date(fromLocalInput(`${addDays(from, n - 1)}T12:00`)))}.${state.settings.autoPublish ? '' : ' Automatic publishing is not switched on yet: <a href="#/settings?s=schedule">set it up</a> first.'}` : '';
+    }
+    $('#packGo', form).innerHTML = dated() ? `${icon('clock')} Schedule ${plural(n, 'post')}` : `${icon('queue')} Add ${plural(n, 'post')} to the queue`;
+  }
+
+  $('#packFile', box).onchange = async (e) => {
+    const file = e.target.files[0];
+    res.innerHTML = ''; form.hidden = true;
+    if (!file) return;
+    try { pack = await openPack(file); } catch (err) { res.innerHTML = `<div class="callout bad">${icon('alert')}<div>${esc(err.message)}</div></div>`; return; }
+    const count = (f) => pack.posts.filter(f).length, videos = count((p) => p.narrated), many = count((p) => p.media.length > 1);
+    const weeks = [...new Set(pack.posts.map((p) => p.week))].filter(Boolean);
+    const next = new Date(); next.setDate(next.getDate() + ((8 - next.getDay()) % 7 || 7));
+    form.innerHTML = `<div><b>${esc(pack.name)}</b><div class="muted small">${plural(pack.posts.length, 'post')}: ${[videos && plural(videos, 'video'), many && plural(many, 'carousel'), pack.posts.length - videos - many && plural(pack.posts.length - videos - many, 'picture')].filter(Boolean).join(', ')}</div></div>
+      ${weeks.length > 1 ? `<label class="field" style="max-width:220px">Which posts<select id="packWeek"><option value="0">All of them</option>${weeks.map((w) => `<option value="${w}">Week ${w}</option>`).join('')}</select></label>` : '<input type="hidden" id="packWeek" value="0">'}
+      <div class="col" style="gap:6px"><span class="small bold">Post to</span>
+        <div class="row">${accounts.map((a) => `<button type="button" class="chip" data-id="${a.id}" data-tip="${esc(`${netLabel(a.type)} · ${a.handle || a.name}`)}">${avatar(a, 'sm')}<span class="ellipsis" style="max-width:150px">${esc(a.name)}</span></button>`).join('')}</div>
+        <span class="muted small" id="packNone"></span></div>
+      <div class="col" id="packWhen" style="gap:8px"><div class="seg" style="justify-self:start"><button type="button" class="on" data-w="queue">${icon('queue')} Keep in the queue</button><button type="button" data-w="dates">${icon('clock')} One a day</button></div>
+        <div id="packDates" class="col" style="gap:6px"><div class="row" style="align-items:end"><label class="field">First post<input type="date" id="packDay" value="${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}"></label><label class="field">Time<input type="time" id="packTime" value="09:00"></label><span class="muted small" style="padding-bottom:9px">${esc(state.user.tz)}</span></div><p class="small" id="packSpan"></p></div></div>
+      ${videos ? `<label class="check small"><span class="switch"><input type="checkbox" id="packAi" checked><span></span></span> The voice in the videos is made by a computer: add the AI label</label>` : ''}
+      <div class="row"><button type="button" class="btn primary" id="packGo"></button><button type="button" class="btn ghost" id="packStop" hidden>Stop</button></div>
+      <div id="packProg" hidden><progress max="1" value="0" style="width:100%"></progress><div class="small text-2" id="packStep"></div></div>`;
+    form.hidden = false;
+    $$('.chip', form).forEach((c) => { c.onclick = () => { const id = Number(c.dataset.id); picked.has(id) ? picked.delete(id) : picked.add(id); redraw(); }; });
+    $('#packWhen', form).onclick = (ev) => { const b = ev.target.closest('[data-w]'); if (!b) return; $$('[data-w]', form).forEach((x) => x.classList.toggle('on', x === b)); redraw(); };
+    for (const id of ['#packWeek', '#packDay', '#packTime']) $(id, form).onchange = redraw;
+    $('#packStop', form).onclick = () => { stop = true; $('#packStep', form).textContent = 'Stopping after this one…'; };
+    $('#packGo', form).onclick = busy($('#packGo', form), run);
+    redraw();
+  };
+
+  async function run() {
+    if (state.storage === 'none') throw new Error(NEEDS_BLOB);
+    const posts = chosen(), dates = dated(), day = $('#packDay', form).value, time = $('#packTime', form).value;
+    if (dates && (!day || !time)) throw new Error('Pick the first day and a time');
+    const when = (i) => (dates ? fromLocalInput(`${addDays(day, i)}T${time}`) : null);
+    if (dates && new Date(when(0)) < new Date()) throw new Error('The first post would be in the past. Pick a later day or time.');
+    running = true; stop = false; res.innerHTML = '';
+    const bar = $('progress', form), fields = $$('input, select, .chip, .seg button', box);
+    fields.forEach((el) => { el.disabled = true; });
+    $('#packProg', form).hidden = false; $('#packStop', form).hidden = false;
+    let r;
+    try {
+      r = await addPack({
+        pack, posts, accounts: accounts.filter((a) => picked.has(a.id)), providers: state.providers, count: countFor, when,
+        aiLabel: $('#packAi', form)?.checked ?? false,
+        stopped: () => stop,
+        onStep: (i, p) => { bar.value = i / posts.length; $('#packStep', form).textContent = `${i + 1} of ${posts.length}: ${p.title}`; },
+        io: {
+          existing: () => api('/posts?limit=10000'),
+          upload: async (f, alt) => { const m = await uploadFile(f); if (alt) await api(`/media/${m.id}`, { method: 'PATCH', body: { alt } }).catch(() => {}); return m.id; },
+          create: (body) => api('/posts', { method: 'POST', body }),
+          update: (id, body) => api(`/posts/${id}`, { method: 'PUT', body }),
+        },
+      });
+    } finally {
+      running = false;
+      fields.forEach((el) => { el.disabled = false; });
+      $('#packProg', form).hidden = true; $('#packStop', form).hidden = true;
+      await refreshCounts();
+    }
+    const left = r.skipped.length ? [...new Set(r.skipped.flatMap((x) => x.accounts.map((a) => a.name)))] : [];
+    const head = r.added ? `${plural(r.added, 'post')} ${dates ? 'scheduled' : 'added to your queue'}.` : r.changed ? `${plural(r.changed, 'post')} updated.` : r.already ? 'You already have all of these.' : 'Nothing was added.';
+    res.innerHTML = `<div class="callout ${r.failed.length ? 'warn' : ''}">${icon(r.failed.length ? 'alert' : 'check')}<div><b>${head} Nothing has been posted.</b>
+      ${r.made > r.added ? `<div class="small">You will see ${r.made} in the list: some networks need different files, so those posts are split.</div>` : ''}
+      ${r.added && r.changed ? `<div class="small">${plural(r.changed, 'post')} that you already had got the new accounts or dates.</div>` : ''}
+      ${r.already && (r.added || r.changed) ? `<div class="small">${plural(r.already, 'post')} that you already had stayed as ${r.already === 1 ? 'it was' : 'they were'}.</div>` : ''}
+      ${left.length ? `<div class="small">${esc(left.join(', '))} only got the videos, because pictures can't be posted there.</div>` : ''}
+      ${r.failed.map((f) => `<div class="small" style="color:var(--bad)">Post ${f.post.no}, ${esc(f.post.title)}: ${esc(f.error)}</div>`).join('')}
+      ${r.stopped ? '<div class="small">It stopped before the end. Add the same file again to carry on: nothing is added twice.</div>' : ''}</div></div>`;
+    after();
+  }
+
+  dialog.addEventListener('close', () => { if (running) { stop = true; toast('Stopped. Add the same file again to carry on: nothing is added twice.'); } });
 }

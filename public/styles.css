@@ -114,7 +114,7 @@ main.main { min-width: 0; padding: 24px 28px 48px; }
 
 label.field { display: grid; gap: 6px; font-weight: 550; font-size: 13px; color: var(--text-2); }
 label.field .hint, .hint { font-weight: 400; color: var(--muted); font-size: 12.5px; }
-input[type=text], input[type=email], input[type=password], input[type=url], input[type=number], input[type=datetime-local], input[type=time], input[type=search], select, textarea {
+input[type=text], input[type=email], input[type=password], input[type=url], input[type=number], input[type=datetime-local], input[type=date], input[type=time], input[type=search], select, textarea {
   width: 100%; padding: 8px 11px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; min-height: 36px;
 }
 textarea { resize: vertical; line-height: 1.5; }
@@ -218,7 +218,7 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible, a:focus-visible, 
 .deliv { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .deliv .d { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; padding: 3px 8px 3px 3px; border-radius: 99px; background: var(--surface-2); }
 .deliv .d.failed { background: var(--bad-soft); } .deliv .d.published { background: var(--ok-soft); }
-.deliv .err { flex-basis: 100%; font-size: 12px; color: var(--bad); }
+.deliv .err, .deliv .note { flex-basis: 100%; font-size: 12px; color: var(--bad); } .deliv .note { color: var(--warn); }
 .metric { display: inline-flex; gap: 3px; align-items: center; color: var(--text-2); }
 .metric svg { width: 13px; height: 13px; }
 .actions { display: flex; gap: 4px; }
@@ -377,7 +377,7 @@ dialog.modal::backdrop { background: rgba(10, 12, 18, .45); backdrop-filter: blu
 .menu button:hover, .menu button:focus { background: var(--surface-2); outline: none; }
 .menu .sep { height: 1px; background: var(--border); margin: 4px 0; }
 .menu .lbl { font-size: 11.5px; color: var(--muted); padding: 6px 10px 2px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-#toasts { position: fixed; bottom: 18px; right: 18px; z-index: 200; display: grid; gap: 8px; max-width: min(420px, calc(100vw - 36px)); }
+#toasts { position: fixed; inset: auto 18px 18px auto; margin: 0; padding: 0; border: 0; background: none; overflow: visible; z-index: 200; display: grid; gap: 8px; max-width: min(420px, calc(100vw - 36px)); }
 .toast { background: var(--text); color: var(--bg); padding: 11px 15px; border-radius: 10px; box-shadow: var(--shadow-lg); font-weight: 520; animation: up .18s ease-out; display: flex; gap: 8px; }
 .toast.bad { background: var(--bad); color: #fff; } .toast.ok { background: var(--ok); color: #fff; }
 @keyframes up { from { transform: translateY(8px); opacity: 0; } }

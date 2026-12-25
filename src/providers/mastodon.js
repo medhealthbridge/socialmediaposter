@@ -68,6 +68,7 @@ export const provider = {
       ids.push(data.id);
     }
     const { data } = await request(`${config.instance}/api/v1/statuses`, {
+      once: true,
       headers: { ...auth(config), 'idempotency-key': `${Date.now()}-${Math.random()}` },
       json: { status: text, media_ids: ids, visibility: config.visibility || 'public', ...(replyTo && { in_reply_to_id: String(replyTo) }) },
     });

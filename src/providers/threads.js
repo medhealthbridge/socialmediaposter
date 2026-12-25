@@ -47,9 +47,10 @@ export const provider = {
   adult: 'no',
   media: { max: 10, video: true },
   thread: 'native',
+  aiLabel: 'auto',
   connector: 'threads',
   refreshIfNeeded,
-  async publish({ config, text, media, saveConfig, replyTo }) {
+  async publish({ config, text, media, saveConfig, replyTo, aiLabel }) {
     const c = await refreshIfNeeded(config, saveConfig);
     const base = `${endpoints.graph}/v1.0/${c.userId}`;
     const create = async (params) => (await request(`${base}/threads`, { form: { access_token: c.token, ...params } })).data.id;
@@ -57,10 +58,11 @@ export const provider = {
       const { data } = await request(`${endpoints.graph}/v1.0/${id}`, { query: { access_token: c.token, fields: 'status,error_message' } });
       if (data.status === 'ERROR') throw new ProviderError(`400 Threads rejected the media: ${data.error_message || 'unknown error'}`, 400);
       return data.status === 'FINISHED';
-    }, { tries: 100, every: 3000, what: 'Threads media processing' });
+    }, { tries: 80, every: 3000, what: 'Threads media processing' });
     const item = (m, extra) => (m.mime.startsWith('video/') ? { media_type: 'VIDEO', video_url: publicUrlOf(m, 'Threads'), ...extra } : { media_type: 'IMAGE', image_url: publicUrlOf(m, 'Threads'), ...extra });
     let id;
-    const reply = replyTo ? { reply_to_id: String(replyTo) } : {};
+    // The label belongs to the post itself; Threads answers with an error if a carousel item carries it.
+    const reply = { ...(replyTo && { reply_to_id: String(replyTo) }), ...(aiLabel && { is_made_with_ai: 'true' }) };
     if (!media.length) id = await create({ media_type: 'TEXT', text, ...reply });
     else if (media.length === 1) id = await create(item(media[0], { text, ...reply }));
     else {
@@ -69,7 +71,7 @@ export const provider = {
       id = await create({ media_type: 'CAROUSEL', children: children.join(','), text, ...reply });
     }
     if (media.length) await ready(id);
-    const { data } = await request(`${base}/threads_publish`, { form: { access_token: c.token, creation_id: id } });
+    const { data } = await request(`${base}/threads_publish`, { once: true, form: { access_token: c.token, creation_id: id } });
     let url = null;
     try { url = (await request(`${endpoints.graph}/v1.0/${data.id}`, { query: { access_token: c.token, fields: 'permalink' } })).data.permalink; } catch { /* cosmetic */ }
     return { id: data.id, url, ref: data.id };

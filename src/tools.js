@@ -23,6 +23,7 @@ export const TOOLS = [
         account_ids: { type: 'array', items: { type: 'integer' }, description: 'Accounts to post to (from list_accounts). Leave empty to save it without accounts.' },
         per_account_text: { type: 'object', description: 'Optional different text per account id, e.g. {"3": "shorter version"}.', additionalProperties: { type: 'string' } },
         notes: { type: 'string', description: 'Private note for the person, not posted anywhere.' },
+        made_with_ai: { type: 'boolean', description: 'Set to true when the picture, video or voice was made with AI, so the networks that have a label for it show one.' },
         scheduled_at: { type: 'string', description: 'Optional ISO date-time to publish automatically, e.g. 2026-10-09T09:00:00Z. Leave out to keep it in the queue.' },
         use_next_free_time: { type: 'boolean', description: 'Schedule it at the next free weekly posting time instead of giving a date.' },
       },
@@ -134,7 +135,7 @@ export function createToolRunner({ svc, analytics, canPublish = true }) {
         const p = await svc.createPost(uid, {
           text: args.text, accountIds: args.account_ids || [], notes: args.notes,
           scheduledAt: args.scheduled_at || undefined,
-          useSlot: !!args.use_next_free_time,
+          useSlot: !!args.use_next_free_time, aiLabel: !!args.made_with_ai,
           overrides: Object.fromEntries(Object.entries(args.per_account_text || {}).map(([k, v]) => [Number(k), v])),
         }, { source: svc.actor === 'agent' ? 'agent' : 'assistant' });
         const problems = await svc.problems(uid, { text: p.text, media: p.media, parts: p.parts, accountIds: p.deliveries.map((d) => d.account_id), overrides: p.overrides });

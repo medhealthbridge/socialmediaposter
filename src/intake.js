@@ -9,6 +9,9 @@
  *   POST /api/intake?key=hk_…
  *   { "text": "…", "url": "https://…/clip.mp4", "group": "Animals", "publish": false }
  *
+ * Add `"aiLabel": true` for anything a computer drew, filmed or voiced, and the networks
+ * that have a "made with AI" label will show it.
+ *
  * `url` may also be `media` (a list). `group` or `accounts` choose where it goes; with
  * neither, it waits in the queue for you to pick.
  */
@@ -70,6 +73,7 @@ export function createIntake({ svc, events, ai }) {
         accountIds,
         publishNow: !!body.publish && accountIds.length > 0,
         allowRisky: !!body.allowRisky,
+        aiLabel: !!body.aiLabel,
       }, { source: 'intake' });
 
       await events.add(uid, 'queued', `Received “${(caption || media[0]?.filename || 'a post').slice(0, 60)}” from ${body.from || 'the intake address'}`,

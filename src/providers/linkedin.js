@@ -72,6 +72,7 @@ export const provider = {
   connector: 'linkedin',
   async comment({ config, app, text, replyTo }) {
     await request(`${endpoints.api}/rest/socialActions/${encodeURIComponent(replyTo)}/comments`, {
+      once: true,
       headers: headers(config, app),
       json: { actor: `urn:li:person:${config.sub}`, object: replyTo, message: { text: linkedinText(text) } },
     });
@@ -93,7 +94,7 @@ export const provider = {
       for (const m of media) images.push({ id: await uploadImage(m, config, app, owner), altText: m.alt || undefined });
       body.content = { multiImage: { images } };
     }
-    const r = await request(`${endpoints.api}/rest/posts`, { headers: headers(config, app), json: body });
+    const r = await request(`${endpoints.api}/rest/posts`, { once: true, headers: headers(config, app), json: body });
     const urn = r.headers.get('x-restli-id') || r.data.id;
     return { id: urn, url: urn ? `https://www.linkedin.com/feed/update/${urn}/` : null, ref: urn };
   },

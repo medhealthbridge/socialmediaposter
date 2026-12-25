@@ -58,6 +58,7 @@ export function splitTitle(text) {
 export const provider = {
   id: 'youtube', label: 'YouTube', color: '#ff0000', limit: 5000,
   adult: 'no',
+  aiLabel: 'auto',
   media: { max: 1, video: true, required: true, videoAlone: true, videoOnly: true },
   connector: 'youtube',
   needsSetup: (config) => !config.privacyStatus,
@@ -75,7 +76,7 @@ export const provider = {
     if (first.trim().length > 100) return 'the first line becomes the video title and must be 100 characters or fewer';
   },
 
-  async publish({ config, app, text, media, saveConfig }) {
+  async publish({ config, app, text, media, saveConfig, aiLabel }) {
     const c = await fresh(config, app, saveConfig);
     const video = media[0];
     if (!video?.mime.startsWith('video/')) throw new ProviderError('400 YouTube needs a video file', 400);
@@ -83,11 +84,11 @@ export const provider = {
     const start = await request(`${endpoints.api}/upload/youtube/v3/videos`, {
       query: { uploadType: 'resumable', part: 'snippet,status' },
       headers: { authorization: `Bearer ${c.accessToken}`, 'x-upload-content-length': String(video.size), 'x-upload-content-type': video.mime },
-      json: { snippet: { title, description, categoryId: '22' }, status: { privacyStatus: c.privacyStatus || 'private', selfDeclaredMadeForKids: false } },
+      json: { snippet: { title, description, categoryId: '22' }, status: { privacyStatus: c.privacyStatus || 'private', selfDeclaredMadeForKids: false, ...(aiLabel && { containsSyntheticMedia: true }) } },
     });
     const location = start.headers.get('location');
     if (!location) throw new ProviderError('502 YouTube did not start the upload', 502);
-    const { data } = await request(location, { method: 'PUT', headers: { 'content-type': video.mime }, body: await video.read(), timeout: 900_000 });
+    const { data } = await request(location, { once: true, method: 'PUT', headers: { 'content-type': video.mime }, body: await video.read(), timeout: 900_000 });
     if (!data.id) throw new ProviderError('502 YouTube did not return a video id', 502);
     return { id: data.id, url: `https://www.youtube.com/watch?v=${data.id}` };
   },

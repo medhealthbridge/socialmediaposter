@@ -10,7 +10,7 @@ export function deliveriesHtml(p) {
     return `<span class="d ${shown}" data-tip="${esc(`${d.account_name}${shown !== 'pending' ? `: ${d.status}` : ''}${d.error ? ' — ' + d.error : ''}`)}">${avatar(acc, 'sm')}${esc(d.account_name)}
       ${d.status === 'published' ? (d.remote_url ? `<a href="${esc(d.remote_url)}" target="_blank" rel="noopener" aria-label="Open post">${icon('ext', '')}</a>` : icon('check')) : d.status === 'failed' ? icon('alert') : ''}
       ${metricHtml(d.metrics)}</span>`;
-  }).join('')}${p.deliveries.filter((d) => d.error && d.status === 'failed').map((d) => `<div class="err">${esc(d.account_name)}: ${esc(d.error)}</div>`).join('')}</div>`;
+  }).join('')}${p.deliveries.filter((d) => d.error && ['failed', 'published'].includes(d.status)).map((d) => `<div class="${d.status === 'failed' ? 'err' : 'note'}">${esc(d.account_name)}: ${esc(d.error)}</div>`).join('')}</div>`;
 }
 
 /** One post row. `index` is its 1-based place in the queue (queued posts only). */
@@ -44,6 +44,7 @@ export function publishToast(p) {
   const bad = p.deliveries.filter((d) => d.status === 'failed');
   if (bad.length) toast(`Posted to ${ok} of ${p.deliveries.length}. Failed: ${bad.map((d) => `${d.account_name} (${d.error})`).join('; ')}`, 'bad');
   else toast(`Posted to ${ok} account${ok === 1 ? '' : 's'} ✓`, 'ok');
+  for (const d of p.deliveries) if (d.status === 'published' && d.error) toast(`${d.account_name}: ${d.error}`, 'bad');
 }
 
 /** Click handler for post action buttons; calls `after()` when something changed. */

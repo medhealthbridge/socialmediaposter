@@ -14,7 +14,7 @@ Nothing is posted on a timer: posts wait until you click **Post** (or **Post nex
 4. Redeploy, open your `https://<project>.vercel.app` address and create your account. The first account is the admin.
 5. Go to **Accounts** and connect your networks.
 
-Vercel functions are limited to 60 seconds on this setup. Very large videos to Instagram/Threads can take longer for the network to process; if that happens the post shows as failed and you can retry it.
+Vercel functions can run for up to 5 minutes. Very large videos to Instagram/Threads can take longer for the network to process; if that happens the post shows as failed and you can retry it.
 
 ## Or run it yourself
 
@@ -41,7 +41,7 @@ Optional environment variables: `PORT`, `HOST`, `DATABASE_URL` (use Postgres ins
 Notes per network:
 
 - **Instagram** needs a Business/Creator account linked to a Facebook Page. Meta and Threads apps work in Development mode for you as the app admin, so personal use needs no app review.
-- **TikTok** makes every post private (“Only me”) until TikTok audits your app — their rule, not a bug. You choose who can see posts in **Accounts → ⋯ → Post settings**; TikTok requires that choice to be yours, with no default. Videos upload directly; photo posts need the public HTTPS address.
+- **TikTok** makes every post private (“Only me”) until TikTok audits your app — their rule, not a bug. You choose who can see posts in **Accounts → ⋯ → Post settings**; TikTok requires that choice to be yours, with no default. Videos upload directly. TikTok only fetches photos from an address you have proved is yours, so before your first photo post open your app in TikTok's developer portal, go to **URL properties**, and verify your domain (one DNS record). The app then serves the pictures from its own address.
 - **YouTube** uploads stay Private until Google audits your Cloud project — again their rule. The first line of your post becomes the video title (100 characters max), the rest the description. One video per post.
 - **Pinterest** adds one account per board, so you choose the board by choosing the account. A pin needs one image; the first line becomes the title and the first link in the text becomes the pin's link.
 
@@ -65,9 +65,11 @@ Notes per network:
 - **Start from:** the composer asks where a post is coming from — Google Drive, a video clip, a picture, or just typing.
 - **Forgotten your password?** Passwords are stored as a one-way hash, so nobody can look one up — not you, not anyone holding the database. Run `npm run reset-password` where the app runs to list the accounts, then `npm run reset-password you@example.com` to set a new one. It signs that account out everywhere at the same time. On Vercel, pass the Neon connection string: `DATABASE_URL='postgres://…' npm run reset-password you@example.com`.
 - **AI assistant:** write from an idea, improve, shorten, add hashtags, change tone, custom instructions. Pick your provider in Settings — **Google Gemini** (free tier, no card; key from [AI Studio](https://aistudio.google.com/apikey)) or **Anthropic Claude** (paid). Gemini's model list is fetched from Google, so it stays current; the Flash models are the free ones.
+- **Content packs:** add a .zip of finished posts in one go (**Queue → Import / export**). Each network gets the files and the text length it can take: the video where video works, a picture where it doesn't, a long carousel carried on in replies on X and Bluesky. Posts wait in the queue, or go out one a day from a date you choose. Adding a pack never publishes anything, adding it twice makes no copies, and it can be stopped and carried on. The tools that make packs are in [`studio/`](studio/README.md).
+- **“Made with AI” label:** one switch in the composer tells Instagram, Facebook, Threads, TikTok, X and YouTube that a post is AI-made, each in its own way. Videos from a pack with a computer voice have it on already. Facebook only takes the label on a video that goes up as a reel (upright, 3 to 90 seconds). Send `"aiLabel": true` to the intake address, or `made_with_ai` from an assistant, to do the same.
 - **RSS autopilot:** new blog, YouTube or podcast items are added to your queue (or posted instantly) when you open the app.
 - **Analytics:** likes, reposts, replies and views pulled from the networks; per-day and per-network charts; top posts; and a heatmap of *your* best times to click Post.
-- **Reliability:** a quick automatic retry for temporary network errors; partial failures retry only the networks that failed. It never double-posts. Accounts are flagged when they need reconnecting, and failure alerts can go to Telegram or Discord.
+- **Reliability:** a quick automatic retry for temporary network errors; partial failures retry only the networks that failed. What is already out is never sent again: if a reply in a thread fails, the post stays published with a note, and if a connection drops at the very moment of posting, the app doesn't guess, it tells you to look there first. Accounts are flagged when they need reconnecting, and failure alerts can go to Telegram or Discord.
 - **Snippets:** saved hashtag sets and signatures. **UTM link tagging** per network. **CSV import** (up to 500 posts into the queue). **CSV/JSON export.**
 - **Security:** credentials and settings are encrypted at rest (AES-256-GCM); scrypt passwords; HttpOnly cookies + CSRF origin check; rate-limited login; strict CSP; uploads are checked by their actual file content.
 - Installable as an app (PWA), dark mode, works on phones. Optional extra users (Settings → Users), each fully separated.
@@ -104,7 +106,7 @@ The assistant gets these tools: `list_accounts`, `add_to_queue`, `publish_post`,
 ## Development
 
 ```sh
-npm test          # 51 tests on SQLite
+npm test          # every test, on SQLite
 npm run test:pg   # the same tests on Postgres (expects one at 127.0.0.1:5433)
 npm run vendor    # rebuild public/vendor/blob-upload.js (browser upload helper)
 ```

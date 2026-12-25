@@ -44,7 +44,7 @@ export const provider = {
       }
       record.embed = { $type: 'app.bsky.embed.images', images };
     }
-    const { data } = await request(`${svcOf(config)}/xrpc/com.atproto.repo.createRecord`, { headers, json: { repo: s.did, collection: 'app.bsky.feed.post', record } });
+    const { data } = await request(`${svcOf(config)}/xrpc/com.atproto.repo.createRecord`, { once: true, headers, json: { repo: s.did, collection: 'app.bsky.feed.post', record } });
     return { id: data.uri, url: `https://bsky.app/profile/${s.handle}/post/${data.uri.split('/').pop()}`, ref: { uri: data.uri, cid: data.cid } };
   },
   async metrics({ remoteId }) {

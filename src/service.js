@@ -15,7 +15,7 @@ import { inList } from './db.js';
 
 export { httpError };
 const J = (s, d) => { try { return s == null ? d : JSON.parse(s); } catch { return d; } };
-const isTransient = (e) => e.status === 0 || e.status === 429 || e.status >= 500;
+const isTransient = (e) => !e.final && (e.status === 0 || e.status === 429 || e.status >= 500);
 const ints = (a) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter(Number.isInteger))];
 const now = () => new Date().toISOString();
 const STALE_MS = 10 * 60e3; // a publish that never finished (e.g. a killed serverless function)
@@ -117,6 +117,7 @@ export function createService(db, { vault = createVault(loadKey()), mediaDir, bl
     parts: b.parts === undefined ? undefined : (Array.isArray(b.parts) ? b.parts : [])
       .map((x) => ({ text: String(x?.text ?? '').replace(/\r\n/g, '\n'), media: ints(x?.media).slice(0, 20) }))
       .filter((x) => x.text.trim() || x.media.length).slice(0, 25),
+    aiLabel: b.aiLabel === undefined ? undefined : !!b.aiLabel,
     recycleDays: b.recycleDays === undefined ? undefined : (Number(b.recycleDays) > 0 ? Math.min(365, Math.floor(Number(b.recycleDays))) : null),
     recycleLeft: b.recycleLeft === undefined ? undefined : (b.recycleLeft === null || b.recycleLeft === '' ? null : Math.max(0, Math.floor(Number(b.recycleLeft)))),
   });
@@ -501,9 +502,9 @@ const whenFrom = (body, slot) => {
 
     async insertPost(uid, c, { source = 'manual', when = null } = {}) {
       const pos = (await db.get("SELECT COALESCE(MAX(position), 0) AS m FROM posts WHERE user_id=? AND status='queued'", uid)).m + 1;
-      const id = await db.insert('INSERT INTO posts(user_id,text,media,status,position,notes,source,scheduled_at,recycle_days,recycle_left,parts,allow_risky) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      const id = await db.insert('INSERT INTO posts(user_id,text,media,status,position,notes,source,scheduled_at,recycle_days,recycle_left,parts,allow_risky,ai_label) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
         uid, c.text, JSON.stringify(c.media), when ? 'scheduled' : 'queued', pos, c.notes ?? '', source,
-        when ? when.toISOString() : null, c.recycleDays ?? null, c.recycleLeft ?? null, JSON.stringify(c.parts ?? []), c.allowRisky ? 1 : 0);
+        when ? when.toISOString() : null, c.recycleDays ?? null, c.recycleLeft ?? null, JSON.stringify(c.parts ?? []), c.allowRisky ? 1 : 0, c.aiLabel ? 1 : 0);
       for (const aid of c.accountIds) await db.run('INSERT INTO deliveries(post_id,account_id,text_override) VALUES (?,?,?)', id, aid, c.overrides?.[aid] ?? null);
       return id;
     },
@@ -511,7 +512,7 @@ const whenFrom = (body, slot) => {
     /** Add a post to the queue; with publishNow it is published right away. */
     async createPost(uid, body, { source } = {}) {
       const n = normalize(body);
-      const c = { text: n.text ?? '', media: n.media ?? [], accountIds: n.accountIds ?? [], overrides: n.overrides ?? {}, notes: n.notes, parts: n.parts ?? [], recycleDays: n.recycleDays, recycleLeft: n.recycleLeft, allowRisky: !!body.allowRisky };
+      const c = { text: n.text ?? '', media: n.media ?? [], accountIds: n.accountIds ?? [], overrides: n.overrides ?? {}, notes: n.notes, parts: n.parts ?? [], recycleDays: n.recycleDays, recycleLeft: n.recycleLeft, allowRisky: !!body.allowRisky, aiLabel: !!n.aiLabel };
       if (!c.text.trim() && !c.media.length) throw httpError(400, 'Write something or attach media');
       for (const aid of c.accountIds) await ownedAccount(uid, aid);
       await ownedMedia(uid, c);
@@ -537,6 +538,7 @@ const whenFrom = (body, slot) => {
         parts: n.parts ?? p.parts.map(({ text, media: m }) => ({ text, media: m })),
         accountIds: n.accountIds ?? p.deliveries.map((d) => d.account_id), overrides: n.overrides ?? p.overrides,
         allowRisky: body.allowRisky === undefined ? !!p.allow_risky : !!body.allowRisky,
+        aiLabel: n.aiLabel ?? !!p.ai_label,
         recycleDays: n.recycleDays !== undefined ? n.recycleDays : p.recycle_days,
         recycleLeft: n.recycleLeft !== undefined ? n.recycleLeft : p.recycle_left,
       };
@@ -549,10 +551,10 @@ const whenFrom = (body, slot) => {
         : body.scheduledAt !== undefined ? whenFrom(body, null)
         : p.scheduled_at ? new Date(p.scheduled_at) : null;
       if (reschedule) await svc.validate(uid, { ...c, accountIds: c.accountIds });
-      await db.run('UPDATE posts SET text=?, media=?, notes=?, scheduled_at=?, status=?, recycle_days=?, recycle_left=?, parts=?, allow_risky=? WHERE id=?',
+      await db.run('UPDATE posts SET text=?, media=?, notes=?, scheduled_at=?, status=?, recycle_days=?, recycle_left=?, parts=?, allow_risky=?, ai_label=? WHERE id=?',
         c.text, JSON.stringify(c.media), c.notes ?? '', reschedule ? reschedule.toISOString() : null,
         reschedule ? 'scheduled' : p.status === 'scheduled' ? 'queued' : p.status,
-        c.recycleDays ?? null, c.recycleLeft ?? null, JSON.stringify(c.parts ?? []), c.allowRisky ? 1 : 0, id);
+        c.recycleDays ?? null, c.recycleLeft ?? null, JSON.stringify(c.parts ?? []), c.allowRisky ? 1 : 0, c.aiLabel ? 1 : 0, id);
       for (const d of p.deliveries) {
         if (d.status !== 'published' && !c.accountIds.includes(d.account_id)) await db.run('DELETE FROM deliveries WHERE id=?', d.id);
       }
@@ -590,7 +592,7 @@ const whenFrom = (body, slot) => {
       const nid = await svc.insertPost(uid, {
         text: p.text, media: p.media.filter((m) => p.mediaItems.some((x) => x.id === m && !x.missing)),
         parts: p.parts.map(({ text, media: m }) => ({ text, media: m })),
-        accountIds: p.deliveries.map((d) => d.account_id), overrides: p.overrides, notes: p.notes,
+        accountIds: p.deliveries.map((d) => d.account_id), overrides: p.overrides, notes: p.notes, aiLabel: !!p.ai_label,
       });
       return svc.getPost(uid, nid);
     },
@@ -669,7 +671,7 @@ const whenFrom = (body, slot) => {
       const when = new Date(now.getTime() + p.recycle_days * 864e5);
       const id = await svc.insertPost(uid, {
         text: p.text, media: p.media, accountIds: p.deliveries.map((d) => d.account_id),
-        overrides: p.overrides, notes: p.notes,
+        parts: p.parts.map(({ text, media: m }) => ({ text, media: m })), overrides: p.overrides, notes: p.notes, aiLabel: !!p.ai_label,
         recycleDays: p.recycle_days, recycleLeft: p.recycle_left === null ? null : p.recycle_left - 1,
       }, { source: 'evergreen', when });
       await events.add(uid, 'scheduled', `Evergreen: next copy scheduled for ${when.toISOString()}`, { actor: 'timer', postId: id });
@@ -696,6 +698,18 @@ const whenFrom = (body, slot) => {
         const acc = await db.get('SELECT * FROM accounts WHERE id=?', d.account_id);
         const prov = providers[acc.type];
         let attempts = d.attempts;
+        // What is already out must never go out a second time, not even after a retry or a crash.
+        let out = null, parent = null, sent = 0;
+        const done = async (note) => {
+          await db.run("UPDATE deliveries SET status='published', remote_id=?, remote_url=?, error=?, attempts=?, published_at=? WHERE id=?",
+            out.id != null ? String(out.id) : null, out.url ?? null, note ?? null, attempts, now(), d.id);
+          // Something small went wrong after the post was already out: worth saying, not worth failing.
+          if (note) await events.add(uid, 'published', `${acc.name}: ${note}`, { actor: svc.actor, level: 'warn', postId, accountId: acc.id });
+        };
+        if (d.remote_id) {
+          out = { id: d.remote_id, url: d.remote_url };
+          return done(`published, but it was cut off before the rest of the thread. Look at it there and add what is missing by hand.`);
+        }
         for (let tryNo = 1; ; tryNo++) {
           attempts++;
           try {
@@ -706,13 +720,17 @@ const whenFrom = (body, slot) => {
               const sub = (s) => String(s || '').replaceAll('{network}', acc.type);
               text = addUtm(text, { source: sub(utm.source), medium: sub(utm.medium), campaign: sub(utm.campaign) });
             }
-            const ctx = await providerCtx(acc);
-            const res = await prov.publish({ ...ctx, text, media: items });
+            const ctx = { ...(await providerCtx(acc)), aiLabel: !!p.ai_label };
+            if (!out) {
+              out = await prov.publish({ ...ctx, text, media: items });
+              parent = out.ref ?? out.id;
+              if (parts.length) await db.run('UPDATE deliveries SET remote_id=?, remote_url=? WHERE id=?', out.id != null ? String(out.id) : null, out.url ?? null, d.id);
+            }
             // The rest of a thread: replies, comments or just the next post, per network.
             if (parts.length && prov.thread && prov.thread !== 'none') {
-              let parent = res.ref ?? res.id;
-              const root = res.ref ?? res.id;
-              for (const part of parts) {
+              const root = out.ref ?? out.id;
+              for (; sent < parts.length; sent++) {
+                const part = parts[sent];
                 const partMedia = await media.resolve(uid, part.media || [], base);
                 const send = prov.thread === 'comment' && prov.comment ? prov.comment : prov.publish;
                 const r = await send({
@@ -722,8 +740,7 @@ const whenFrom = (body, slot) => {
                 parent = r?.ref ?? r?.id ?? parent;
               }
             }
-            await db.run("UPDATE deliveries SET status='published', remote_id=?, remote_url=?, error=NULL, attempts=?, published_at=? WHERE id=?",
-              res.id != null ? String(res.id) : null, res.url ?? null, attempts, now(), d.id);
+            await done(out.note);
             if (acc.status !== 'ok') await db.run("UPDATE accounts SET status='ok', last_error=NULL WHERE id=?", acc.id);
             return;
           } catch (e) {
@@ -732,6 +749,8 @@ const whenFrom = (body, slot) => {
             if (e.status === 401 || (e.status === 403 && /token|session|expired|permission/i.test(msg))) {
               await db.run("UPDATE accounts SET status='reauth', last_error=? WHERE id=?", msg, acc.id);
             }
+            // The post is out and only the rest of its thread is not. A retry would send the post again.
+            if (out) return done(sent < parts.length ? `published, but something went wrong with part ${sent + 2} of ${parts.length + 1} (${msg}). Look at it there and add what is missing by hand.` : out.note);
             await db.run("UPDATE deliveries SET status='failed', error=?, attempts=? WHERE id=?", msg, attempts, d.id);
             return;
           }

@@ -1,4 +1,5 @@
 import { $, $$, api, state, esc, icon, avatar, netLabel, netColor, countFor, richText, toast, toastError, busy, modal, menu, fmt, go, debounce, statusBadge, accountById, refresh, uploadFile, toLocalInput, fromLocalInput, NEEDS_BLOB } from '../core.js';
+import { publishToast } from './postcard.js';
 
 const DRAFT_KEY = 'composer-draft';
 
@@ -9,16 +10,16 @@ const store = {
 };
 
 export async function render(root, params) {
-  const s = { id: null, post: null, text: '', media: [], accountIds: new Set(), overrides: {}, customize: false, mode: 'queue', when: '', recycle: false, recycleDays: 7, recycleLeft: '', notes: '', uploads: 0, parts: [], allowRisky: false };
+  const s = { id: null, post: null, text: '', media: [], accountIds: new Set(), overrides: {}, customize: false, mode: 'queue', when: '', recycle: false, recycleDays: 7, recycleLeft: '', notes: '', uploads: 0, parts: [], allowRisky: false, aiLabel: false };
 
   if (params.get('id')) {
     const p = await api(`/posts/${params.get('id')}`);
-    Object.assign(s, { id: p.id, post: p, text: p.text, media: p.mediaItems.filter((m) => !m.missing), accountIds: new Set(p.deliveries.map((d) => d.account_id)), overrides: { ...p.overrides }, customize: Object.keys(p.overrides).length > 0, parts: p.parts.map((x) => ({ text: x.text, media: x.mediaItems.filter((m) => !m.missing) })), notes: p.notes || '', allowRisky: !!p.allow_risky, recycle: !!p.recycle_days, recycleDays: p.recycle_days || 7, recycleLeft: p.recycle_left ?? '' });
+    Object.assign(s, { id: p.id, post: p, text: p.text, media: p.mediaItems.filter((m) => !m.missing), accountIds: new Set(p.deliveries.map((d) => d.account_id)), overrides: { ...p.overrides }, customize: Object.keys(p.overrides).length > 0, parts: p.parts.map((x) => ({ text: x.text, media: x.mediaItems.filter((m) => !m.missing) })), notes: p.notes || '', allowRisky: !!p.allow_risky, aiLabel: !!p.ai_label, recycle: !!p.recycle_days, recycleDays: p.recycle_days || 7, recycleLeft: p.recycle_left ?? '' });
     if (p.scheduled_at) { s.mode = 'schedule'; s.when = toLocalInput(p.scheduled_at); }
   } else {
     const saved = store.get();
     if (saved && !params.toString()) {
-      Object.assign(s, { text: saved.text || '', overrides: saved.overrides || {}, customize: !!saved.customize, mode: ['now', 'schedule', 'slot'].includes(saved.mode) ? saved.mode : 'queue', when: saved.when || '', notes: saved.notes || '' });
+      Object.assign(s, { text: saved.text || '', overrides: saved.overrides || {}, customize: !!saved.customize, mode: ['now', 'schedule', 'slot'].includes(saved.mode) ? saved.mode : 'queue', when: saved.when || '', notes: saved.notes || '', aiLabel: !!saved.aiLabel });
       s.accountIds = new Set((saved.accountIds || []).filter((id) => accountById(id)));
       if (saved.media?.length) { const lib = await api('/media'); s.media = lib.filter((m) => saved.media.includes(m.id)); }
     } else {
@@ -90,6 +91,8 @@ export async function render(root, params) {
             <span class="text-2 small">every</span><input type="number" id="rDays" min="1" max="365" style="width:80px"><span class="text-2 small">days,</span>
             <input type="number" id="rLeft" min="1" max="100" placeholder="∞" style="width:80px"><span class="text-2 small">more times (empty = forever)</span>
           </div>
+          <label class="check"><span class="switch"><input type="checkbox" id="aiMade"><span></span></span> ${icon('sparkle')} Made with AI — add the label</label>
+          <p class="hint" id="aiNote"></p>
           <details ${s.notes ? 'open' : ''}><summary class="small text-2" style="cursor:pointer">Private notes</summary><textarea id="notes" rows="2" placeholder="Only you see this" style="margin-top:8px"></textarea></details>
         </section>
 
@@ -108,6 +111,7 @@ export async function render(root, params) {
   $('#notes', root).value = s.notes;
   $('#customize', root).checked = s.customize;
   $('#recycle', root).checked = s.recycle;
+  $('#aiMade', root).checked = s.aiLabel;
   $('#rDays', root).value = s.recycleDays;
   $('#rLeft', root).value = s.recycleLeft;
 
@@ -115,7 +119,7 @@ export async function render(root, params) {
   const textFor = (acc) => (s.customize && s.overrides[acc.id] !== undefined ? s.overrides[acc.id] : s.text);
   const persist = debounce(() => {
     if (s.id) return;
-    store.set({ text: s.text, media: s.media.map((m) => m.id), accountIds: [...s.accountIds], overrides: s.overrides, customize: s.customize, mode: s.mode, when: s.when, notes: s.notes, parts: s.parts.map((x) => ({ text: x.text, media: x.media.map((m) => m.id) })) });
+    store.set({ text: s.text, media: s.media.map((m) => m.id), accountIds: [...s.accountIds], overrides: s.overrides, customize: s.customize, mode: s.mode, when: s.when, notes: s.notes, aiLabel: s.aiLabel, parts: s.parts.map((x) => ({ text: x.text, media: x.media.map((m) => m.id) })) });
   }, 400);
 
   // ---------- accounts
@@ -231,7 +235,18 @@ export async function render(root, params) {
     } catch { /* offline — the server validates on submit anyway */ }
   }, 450);
 
-  function update() { renderCounts(); renderPreviews(); checkProblems(); persist(); }
+  /** Which of the chosen networks will show the label, and what it changes for a Facebook video. */
+  function renderAiNote() {
+    const types = [...new Set(selected().map((a) => a.type))];
+    const shows = new Intl.ListFormat('en').format(types.filter((t) => state.providers[t].aiLabel === 'auto').map(netLabel));
+    $('#aiNote', root).textContent = !s.aiLabel ? 'Switch this on if a computer drew, filmed or voiced it. Instagram, Facebook, Threads, TikTok and X ask for it.'
+      : !types.length ? 'The networks that have a label for this will get it.'
+      : (shows ? `${shows} will get the label.` : 'None of the accounts you picked has a label for this.')
+        + (types.includes('facebook') && s.media.some((m) => m.mime.startsWith('video/')) ? ' Facebook takes a labelled video as a reel, so it has to be upright and 3 to 90 seconds long.' : '');
+  }
+  $('#aiMade', root).onchange = (e) => { s.aiLabel = e.target.checked; update(); };
+
+  function update() { renderCounts(); renderPreviews(); renderAiNote(); checkProblems(); persist(); }
   ta.oninput = () => { s.text = ta.value; update(); };
   $('#notes', root).oninput = (e) => { s.notes = e.target.value; persist(); };
 
@@ -543,7 +558,7 @@ export async function render(root, params) {
 
   // ---------- submit
   function payload() {
-    return { text: s.text, media: s.media.map((m) => m.id), accountIds: [...s.accountIds], overrides: s.customize ? s.overrides : {}, parts: s.parts.map((x) => ({ text: x.text, media: x.media.map((m) => m.id) })), allowRisky: s.allowRisky };
+    return { text: s.text, media: s.media.map((m) => m.id), accountIds: [...s.accountIds], overrides: s.customize ? s.overrides : {}, parts: s.parts.map((x) => ({ text: x.text, media: x.media.map((m) => m.id) })), allowRisky: s.allowRisky, aiLabel: s.aiLabel };
   }
   $('#submit', root).onclick = busy($('#submit', root), async () => {
     if (s.uploads) return toast('Wait for uploads to finish');
@@ -564,9 +579,7 @@ export async function render(root, params) {
       store.clear();
       if (!s.id) store.set({ accountIds: [...s.accountIds] }); // remember the account selection
       if (s.mode === 'now') {
-        const ok = p.deliveries.filter((d) => d.status === 'published').length, bad = p.deliveries.filter((d) => d.status === 'failed');
-        if (bad.length) toast(`Posted to ${ok} of ${p.deliveries.length}. Failed: ${bad.map((d) => `${d.account_name} (${d.error})`).join('; ')}`, 'bad');
-        else toast(`Posted to ${ok} account${ok === 1 ? '' : 's'} ✓`, 'ok');
+        publishToast(p);
       } else if (p.status === 'scheduled') toast(`Scheduled for ${fmt.dateTime(p.scheduled_at)}`, 'ok');
       else toast(s.id ? 'Saved' : 'Added to your queue', 'ok');
       await refresh();

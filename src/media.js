@@ -190,17 +190,28 @@ export function createMedia(db, { dir = process.env.MEDIA_DIR || 'data/media', b
         const read = r.url ? async () => Buffer.from(await (await fetch(r.url)).arrayBuffer()) : () => readFile(file(r));
         out.push({
           id: r.id, filename: `${r.filename.replace(/\.[^.]+$/, '')}.${TYPES[r.mime]}`, mime: r.mime, size: r.size, alt: r.alt,
-          url: urlOf(r, baseUrl), read, blob: async () => new Blob([await read()], { type: r.mime }),
+          url: urlOf(r, baseUrl), ownUrl: `${baseUrl}/media/${r.token}.${TYPES[r.mime]}`, read, blob: async () => new Blob([await read()], { type: r.mime }),
         });
       }
       return out;
     },
-    /** Disk backend: the public /media/<token>.<ext> route. */
+    /**
+     * The public /media/<token>.<ext> route. Files on disk are read from it; files in Blob
+     * storage are passed through, for the networks that only fetch from an address you own.
+     */
     async lookup(name) {
-      if (kind !== 'disk') return null;
       const [token, ext] = String(name).split('.');
       const r = await db.get('SELECT * FROM media WHERE token=?', token || '');
-      if (!r || r.url || TYPES[r.mime] !== ext) return null;
+      if (!r || TYPES[r.mime] !== ext) return null;
+      if (r.url) {
+        return { mime: r.mime, size: r.size, stream: async (range) => {
+          const res = await fetch(r.url, range ? { headers: { range: `bytes=${range.start}-${range.end}` } } : {});
+          if (!res.ok || !res.body) throw httpError(502, `storage answered ${res.status}`);
+          const { Readable } = await import('node:stream');
+          return Readable.fromWeb(res.body);
+        } };
+      }
+      if (kind !== 'disk') return null;
       const path = file(r);
       return { mime: r.mime, size: statSync(path).size, stream: (opts) => createReadStream(path, opts) };
     },
