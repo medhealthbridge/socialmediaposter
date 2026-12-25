@@ -1,0 +1,85 @@
+## 1 | replies | Every kind of page
+=== mon slides | Every kind of page
+take: A test of the drawing code.
+[say] She asked your price at *9:12*. You answered at ^12:40^.
+[chat] What a slow reply looks like
+< 9:12 am | Hi! How much for a full set?
+~ 3 hours later
+> 12:40 pm | Hi! It's $45. Want me to book you in?
+< 12:41 pm | Oh, I got it done already. Thanks though!
+stamp: Lost
+[receipt] What that silence cost
+Full set | $45
+Two refills | $50
+The friend she'd bring | $45
+= Gone | $140
+[list] Set this up today
+Turn on an instant reply
+Put the price in the *first* message
+Offer two times to book
+Check messages at 10, 1 and 5
+[steps] The 4-part reply
+Thank them | "Thanks for asking, Ana!"
+Give the price | No "PM sent", no guessing
+Say what's included | Three things, short
+Offer two times | "Friday at 2 or Saturday at 10?"
+[vs] Same question, two answers
+- Don't send | Price depends po. When are you free?
++ Send this | A full set is $45 and takes 90 minutes. Friday 2 pm or Saturday 10 am?
+[times] One ordinary Tuesday
+Message in | 9:12 am
+! Reply out | 12:40 pm
+Booked elsewhere | 10:05 am
+[week] Three no-shows, one week
+Mon | ##x#.
+Tue | ####.
+Wed | #x##.
+Thu | ###..
+Fri | ##x##
+Sat | #####
+key | # booked | x no-show | . open
+[big] $6,240
+Lost in a year to *two* missed slots a week
+Two slots a week, $60 each, 52 weeks.
+[note] Write this on the wall
+Reply first.
+Fix second.
+Price in message one.
+Two times, not "when?"
+=== tue slides | More kinds of page
+take: Second half of the test.
+[search] nail salon near me
+* Bloom Nails | 4.8 | 212 | Open until 7. Replies in minutes.
+Studio Nine | 4.1 | 18 | Hours not listed
+Pretty Hands | 3.6 | 7 | No photos
+[prompt] Turn a mess into a reply
+> Write a short, warm reply. Price is $45, takes 90 minutes. Offer Friday 2 pm or Saturday 10 am.
+< Hi Ana! A full set is $45 and takes about 90 minutes. I have Friday 2 pm or Saturday 10 am. Which suits you?
+[sheet] One row per customer
+Name | Last visit | Next step
+Ana | 3 May | Refill, 24 May
+Joy | 28 Feb | Send hello
+Mark | 11 May | Ask for review
+[tags] Three prices, not one
+Basic | $30 | Cut only
+* Most booked | $45 | Cut, wash and style
+Full care | $70 | Everything, plus treatment
+[review] Answer this in four lines
+2 | Dana R. | Waited 40 minutes past my booking. Nobody said anything.
+> Dana, you're right, and I'm sorry. We ran late and should have told you. Your next cut is on us.
+[sign] Closed Mondays
+So Tuesday is better
+[phone] Monday, 7:02 am
+Ana | Hi, are you open today? | 7:02
+Mark | How much for two? | 7:04
+Joy | Can I move my 3 pm? | 7:09
+[form] Six blanks that save six messages
+Name | Ana Cruz
+Service | Full set
+Day and time | Fri, 2 pm
+Phone | 555 0147
+Paid deposit | $15
+[bars] Missed hospital visits, by reminder
+Plain reminder | 21.1 | 21.1%
+! "Missing it delays someone else" | 14.2 | 14.2%
+[cta] Save this. Set it up *before you open* tomorrow.

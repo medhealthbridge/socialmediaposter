@@ -1,0 +1,10 @@
+{
+  "name": "content-studio",
+  "private": true,
+  "type": "module",
+  "description": "Turns plain-text posts into narrated videos, carousels and cards. Not part of the deployed app.",
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.2.0",
+    "@fontsource/covered-by-your-grace": "^5.2.0"
+  }
+}

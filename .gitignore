@@ -4,3 +4,8 @@ data/
 .env
 .vercel
 public/vendor/ffmpeg-core/
+
+# The posts themselves stay private until they are posted (this repository is public).
+studio/year-1/
+studio/out/
+studio/packs/

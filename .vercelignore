@@ -3,3 +3,4 @@ test
 scripts
 Dockerfile
 docker-compose.yml
+studio

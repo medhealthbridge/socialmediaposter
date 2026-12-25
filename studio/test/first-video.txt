@@ -1,0 +1,13 @@
+## 1 | replies | A first video
+=== wed video | Is the voice working?
+take: If you can hear this, the studio is ready.
+[say] Is the *voice* working?
+v: Hello. Is the voice working?
+[chat] A quick test
+< 9:12 | Can you hear me?
+> 9:13 | Loud and clear. $45, please.
+v: Can you hear me? | Loud and clear. That'll be forty five dollars, please.
+[cta] The studio is *ready*.
+v: Good. Then the studio is ready.
+cap: A test. Nothing to post here.
+tags: test

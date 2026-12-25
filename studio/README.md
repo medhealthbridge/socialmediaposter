@@ -1,0 +1,72 @@
+# Content studio
+
+Turns plain text into finished posts: narrated vertical videos, carousels, and single pictures, in one design (a carbon-copy receipt book). Everything runs on your own machine, so making more costs nothing. It is not part of the deployed app.
+
+The posts themselves are **not in this repository**, because it is public. `year-1/`, `out/` and `packs/` are ignored by git. Keep the zips somewhere safe.
+
+## Set up
+
+```sh
+bash studio/setup.sh      # Debian or Ubuntu; installs into /opt/studio and renders a test
+```
+
+It needs Node 22, Python 3.12 and Playwright with Chromium.
+
+## Make a pack
+
+```sh
+cd studio
+node lint.mjs year-1/pack-01.txt                                  # wording, lengths, missing pieces
+node sheet.mjs year-1/pack-01.txt /tmp/sheets                     # contact sheets, to look at every page
+node render.mjs year-1/pack-01.txt --out out                      # only draws what changed since last time
+node pack.mjs year-1/pack-01.txt --out out --to packs/weeks-01-04.zip
+```
+
+Then in the app: **Queue → Import / export → Add a content pack**. Posts go to the queue, or on dates you choose. Adding a pack never publishes anything, and adding it twice makes no copies.
+
+Useful extras: `--only 1,9` renders just those posts, `--handle @yourname` prints your handle on every page, `--stills` skips the videos.
+
+To check that the voice said what you wrote, feed the scripts to a speech recognizer. It prints the words that differ:
+
+```sh
+node lib/scripts.mjs year-1/pack-01.txt | /opt/studio/asr/bin/python check_audio.py out
+```
+
+## Writing posts
+
+A file is a list of weeks, each with up to seven posts. The full format is at the top of `lib/parse.mjs`, and `test/kitchen-sink.txt` uses every kind of page.
+
+```
+## 1 | replies | The slow reply
+=== mon video | She asked your price at 9:12
+take: One sentence that stands on its own.
+[chat] Heading shown on the page
+< 9:12 | Hi! How much?
+> 12:40 | Hi! It's $45.
+v: She was ready. | Three hours passed.
+cap: The caption, as long as you like.
+tags: smallbusinesstips salonowner
+src: Where a figure comes from, if you quote one
+```
+
+`v:` is what the narrator says, one part per row. Leave it out and the words on the page are read. Around a heading's words, `*this*` underlines, `^this^` circles and `~this~` strikes out in red pen.
+
+| Format | Files | Size |
+|---|---|---|
+| `video` | an MP4, a tall cover, a picture for networks without video | 1080×1920, 30 fps |
+| `slides` | one JPEG per page, up to 10 | 1080×1350 |
+| `text`, `card` | one JPEG | 1080×1350 |
+
+## Before you post
+
+- **The voice is made by a computer.** Instagram, Facebook, Threads and TikTok want a label for that. The app adds it to videos from a pack. If you post by hand, switch it on yourself.
+- YouTube is likelier to pay for videos with a real voice. Every pack has the scripts in `000-video-scripts.txt`.
+
+## Where the parts come from
+
+| Part | From | Licence |
+|---|---|---|
+| Voice | Kokoro-82M, voice `af_heart` | Apache 2.0 |
+| Music | written by `music.py`, played with FluidR3 GM | MIT (the instruments) |
+| Type | Archivo, Covered By Your Grace | SIL Open Font License |
+| Design and sounds | `page/`, `sound.py` | yours |

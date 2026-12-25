@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>studio</title>
+<link rel="stylesheet" href="style.css"></head>
+<body><div id="stage"></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+<filter id="rough" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="5"/></filter>
+<filter id="inkpad" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="3" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -8 6.1" result="holes"/><feComposite in="SourceGraphic" in2="holes" operator="in" result="p"/><feDisplacementMap in="p" in2="n" scale="3.5"/></filter>
+</defs></svg>
+<script src="scenes.js"></script></body></html>
