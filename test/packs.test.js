@@ -6,7 +6,7 @@ import { deflateRawSync } from 'node:zlib';
 import { setup, closeAll, JPEG } from './helpers.js';
 import { createHandler } from '../src/server.js';
 import { publicProviders, lengthOf } from '../src/providers/index.js';
-import { readZip, openPack, planPost, addPack, addDays, mark } from '../public/js/packs.js';
+import { readZip, openPack, planPost, addPack, addDays, schedule, mark } from '../public/js/packs.js';
 
 const servers = [];
 after(async () => { for (const s of servers) { s.closeAllConnections(); await new Promise((r) => s.close(r)); } await closeAll(); });
@@ -227,6 +227,27 @@ test('one a day: each post gets its own date, and posts already waiting get thei
   ]);
   assert.deepEqual(await call('GET', '/counts'), { queued: 0, scheduled: 5, failed: 0, published: 0 });
   assert.equal(addDays('2027-12-31', 1), '2028-01-01');
+});
+
+test('a pack made for particular days uses those, and a day that has passed stays in the queue', async () => {
+  const { io, add, call } = await app();
+  const ig = await add('instagram', 'IG');
+  const on = (...dates) => files(POSTS.map((p, i) => ({ ...p, date: dates[i] })));
+  const pack = await openPack(zip(on('2020-01-05', '2099-02-01', '2099-06-14')));
+  assert.equal(pack.ownDays, true);
+  const at = (day) => `${day}T09:00:00.000Z`, plan = schedule(pack, pack.posts, '2099-01-01', at);
+  assert.deepEqual(plan, [null, '2099-02-01T09:00:00.000Z', '2099-06-14T09:00:00.000Z']);
+  const r = await addPack({ pack, posts: pack.posts, accounts: [ig], providers, count: lengthOf, io, when: (i) => plan[i] });
+  assert.deepEqual([r.added, r.failed], [3, []]);
+  assert.deepEqual((await call('GET', '/posts?status=queued')).map((p) => p.notes), [mark(pack, pack.posts[0], 'video')]);
+  assert.deepEqual((await call('GET', '/posts?status=scheduled')).map((p) => p.scheduled_at.slice(0, 10)), ['2099-02-01', '2099-06-14']);
+
+  // One post without a day, or with something that isn't one, and the whole pack goes one a day.
+  for (const odd of [undefined, 'soon', 20990614]) {
+    const plain = await openPack(zip(on('2020-01-05', '2099-02-01', odd)));
+    assert.equal(plain.ownDays, false);
+    assert.deepEqual(schedule(plain, plain.posts, '2099-12-31', at).map((t) => t.slice(0, 10)), ['2099-12-31', '2100-01-01', '2100-01-02']);
+  }
 });
 
 test('it says what went wrong, stops when it keeps going wrong, and can be stopped', async () => {

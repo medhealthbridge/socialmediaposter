@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const PAGE = new URL('../page/index.html', import.meta.url);
-export const SLIDE = { W: 1080, H: 1350 }, TALL = { W: 1080, H: 1920 };
+export const SLIDE = { W: 1080, H: 1350 }, TALL = { W: 1080, H: 1920 }, WIDE = { W: 1920, H: 1080 };
 
 export const launch = () => chromium.launch({ args: ['--allow-file-access-from-files', '--force-color-profile=srgb', '--disable-lcd-text', '--font-render-hinting=none'] });
 

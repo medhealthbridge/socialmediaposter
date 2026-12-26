@@ -9,3 +9,6 @@ public/vendor/ffmpeg-core/
 studio/year-1/
 studio/out/
 studio/packs/
+studio/review/index.html
+studio/workbook/
+__pycache__/

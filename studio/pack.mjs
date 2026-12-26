@@ -3,6 +3,8 @@
  *   node pack.mjs <content.txt> --out out --to packs/weeks-01-04.zip
  * Inside: every video and slide in posting order, a .txt with the caption beside each post,
  * the video scripts for anyone who wants to record their own voice, and pack.json.
+ *   node pack.mjs <teasers.txt> --out out --to packs/teasers.zip --name "Teasers for the long videos"
+ * Posts that all have a date: line are named by it, and the app offers to put them on those days.
  */
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, readdirSync, copyFileSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -12,8 +14,8 @@ import { sig } from './lib/sig.mjs';
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args.splice(i, 2)[1]; };
-const handle = opt('handle', ''), out = opt('out', 'out'), to = resolve(opt('to', 'packs/pack.zip')), file = args[0];
-const weeks = parse(readFileSync(file, 'utf8'), file), posts = weeks.flatMap((w) => w.posts);
+const title = opt('name', ''), handle = opt('handle', ''), out = opt('out', 'out'), to = resolve(opt('to', 'packs/pack.zip')), file = args[0];
+const weeks = parse(readFileSync(file, 'utf8'), file), posts = weeks.flatMap((w) => w.posts), dated = posts.every((p) => p.date);
 const slug = (s) => plain(s).toLowerCase().normalize('NFKD').replace(/[’'"“”]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48).replace(/-$/, '');
 const name = basename(to, '.zip'), tmp = `${dirname(to)}/.${name}`, root = `${tmp}/${name}`;
 rmSync(tmp, { recursive: true, force: true }); mkdirSync(root, { recursive: true });
@@ -47,20 +49,38 @@ const DAY = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', 
 const KIND = { video: 'Video', slides: 'Carousel', text: 'Picture and story', card: 'Question card' };
 const list = [], missing = [];
 for (const p of posts) {
-  const d = `${out}/${String(p.no).padStart(4, '0')}`, base = `${String(p.no).padStart(3, '0')}-${p.day}-${slug(p.title)}`, t = texts(p);
+  const d = `${out}/${String(p.no).padStart(4, '0')}`, base = `${dated ? p.date : `${String(p.no).padStart(3, '0')}-${p.day}`}-${slug(p.title)}`, t = texts(p);
   const info = existsSync(`${d}/done`) ? JSON.parse(readFileSync(`${d}/done`, 'utf8')) : {};
   if (info.sig !== sig(p, handle)) { missing.push(p.no); continue; }
   const media = p.format === 'video' ? [`${base}.mp4`] : readdirSync(d).filter((f) => /^\d+\.jpg$/.test(f)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).map((f, i, all) => `${base}${all.length > 1 ? `-${i + 1}` : ''}.jpg`);
   if (p.format === 'video') { copyFileSync(`${d}/video.mp4`, `${root}/${media[0]}`); copyFileSync(`${d}/cover.jpg`, `${root}/${base}-cover.jpg`); copyFileSync(`${d}/picture.jpg`, `${root}/${base}-picture.jpg`); } else media.forEach((m, i) => copyFileSync(`${d}/${i + 1}.jpg`, `${root}/${m}`));
   writeFileSync(`${root}/${base}.txt`, `${t.caption}\n`);
   const alts = p.format === 'video' ? { [`${base}-picture.jpg`]: describe(p.scenes[0]) } : Object.fromEntries(media.map((m, i) => [m, describe(p.scenes[i])]));
-  list.push({ no: p.no, week: p.week, day: p.day, kind: p.format, topic: p.theme, title: p.title, caption: t.caption, short: t.short, youtube: t.youtube, media, alts, ...(p.format === 'video' ? { cover: `${base}-cover.jpg`, picture: `${base}-picture.jpg`, seconds: info.seconds, script: p.scenes.map((s) => s.voice.join(' ')) } : {}) });
+  list.push({ no: p.no, week: p.week, day: p.day, ...(p.date && { date: p.date }), kind: p.format, topic: p.theme, title: p.title, caption: t.caption, short: t.short, youtube: t.youtube, media, alts, ...(p.format === 'video' ? { cover: `${base}-cover.jpg`, picture: `${base}-picture.jpg`, seconds: info.seconds, script: p.scenes.map((s) => s.voice.join(' ')) } : {}) });
 }
 if (missing.length) { console.error(`Not rendered yet, or changed since: ${missing.join(', ')}`); process.exit(1); }
 
 const a = posts[0].week, b = posts.at(-1).week;
-writeFileSync(`${root}/pack.json`, JSON.stringify({ format: 'social-content-pack', version: 1, name: `Weeks ${a} to ${b}`, posts: list }, null, 1));
-writeFileSync(`${root}/000-start-here.txt`, `WEEKS ${a} TO ${b}
+writeFileSync(`${root}/pack.json`, JSON.stringify({ format: 'social-content-pack', version: 1, name: title || `Weeks ${a} to ${b}`, posts: list }, null, 1));
+const long = (d) => new Date(`${d}T12:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+const VOICE_NOTE = `- The voice in the videos is made by a computer. Instagram, Facebook, Threads and TikTok want that said, so switch on their AI label each time you post one of the videos by hand. The app's import button does it for you.
+- To use your own voice, read from 000-video-scripts.txt. YouTube is likelier to pay for videos with a real person's voice.`;
+writeFileSync(`${root}/000-start-here.txt`, dated ? `${(title || 'Posts for particular days').toUpperCase()}
+
+${list.length} short videos, one for each long video. Post each on the same day, after its long video is up. Nothing here has been posted.
+
+${posts.map((p) => `${long(p.date).padEnd(13)} ${p.title}\n${' '.repeat(14)}goes with: ${p.theme}`).join('\n')}
+
+HOW TO POST ONE
+1. Put the long video on YouTube first.
+2. Post the short one everywhere you post short videos. The .txt beside it is the caption, and -cover.jpg is its thumbnail.
+3. On YouTube, link the two. On a computer, open YouTube Studio, choose Content, click the short video, pick the long one under Related video, and press Save. People get a link they can tap. YouTube wants your channel to have "advanced features" for this, and its help page explains how to get them: https://support.google.com/youtube/answer/14075157
+4. Everywhere else, put the link to your YouTube channel in your bio.
+
+GOOD TO KNOW
+${VOICE_NOTE}
+- To load them into the app: open Queue, press Import / export, and choose this zip under Add a content pack. Pick your accounts, then On their own days. Nothing goes out before its day.
+` : `WEEKS ${a} TO ${b}
 
 ${list.length} posts, one a day, numbered in posting order. Nothing here has been posted.
 
@@ -72,12 +92,11 @@ HOW TO POST ONE
 3. A video's -cover.jpg is its thumbnail. Its -picture.jpg is for places that don't take video, like Bluesky or Pinterest.
 
 GOOD TO KNOW
-- The voice in the videos is made by a computer. Instagram, Facebook, Threads and TikTok want that said, so switch on their AI label each time you post one of the videos by hand. The app's import button does it for you.
-- To use your own voice, read from 000-video-scripts.txt. YouTube is likelier to pay for videos with a real person's voice.
+${VOICE_NOTE}
 - Prices are in dollars and are examples. Sources for every study are at the end of the caption.
 - To load all of these into the app at once: open Queue, press Import / export, and choose this zip under Add a content pack. They wait in the queue until you post them. pack.json is the list the app reads.
 `);
-writeFileSync(`${root}/000-video-scripts.txt`, list.filter((p) => p.script).map((p) => `${String(p.no).padStart(3, '0')}  ${p.title}  (${Math.round(p.seconds)} seconds)\n\n${p.script.join('\n')}\n`).join('\n----------------------------------------\n\n'));
+writeFileSync(`${root}/000-video-scripts.txt`, list.filter((p) => p.script).map((p) => `${dated ? long(p.date) : String(p.no).padStart(3, '0')}  ${p.title}  (${Math.round(p.seconds)} seconds)\n\n${p.script.join('\n')}\n`).join('\n----------------------------------------\n\n'));
 rmSync(to, { force: true });
 execFileSync('zip', ['-0', '-q', '-r', '-X', to, name], { cwd: tmp });
 rmSync(tmp, { recursive: true, force: true });

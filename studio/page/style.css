@@ -14,6 +14,7 @@ html,body{background:#888}
 .handle{position:absolute;left:84px;font-weight:600;font-size:38px}
 .v .no,.v .handle{top:196px}.s .no,.s .handle{top:88px}
 .v .no{right:116px}
+.wide .no,.wide .handle{top:74px;font-size:42px}.wide .no{right:110px}.wide .handle{left:110px}
 .stack{position:absolute;left:0;right:0;bottom:0}
 .stack i{display:block;height:10px;border-top:3px solid color-mix(in srgb,var(--ink) 48%,var(--c));background:var(--c)}
 
@@ -21,6 +22,18 @@ html,body{background:#888}
 .content{position:absolute;left:84px;--k:1}
 .v .content{width:880px;top:300px}
 .s .content{width:912px;top:186px}
+.wide .content{left:110px;width:1700px;top:150px}
+.wide .content.two{display:grid;grid-template-columns:620px minmax(0,1fr);column-gap:90px;align-items:center}
+.wide .two .body{margin-top:0}
+.wide h1{word-spacing:.05em}
+.wide .sayer h1{max-width:1600px}
+.wide .endpage h1{max-width:940px} /* the right half stays free for YouTube's end screen */
+.thumb .no,.thumb .handle{display:none}
+.thumb .content{left:96px;width:1728px;top:110px}
+.thumb .content.two{grid-template-columns:minmax(0,1fr) 760px;column-gap:84px}
+.thumb h1{font-size:calc(150px*var(--k));line-height:.94}
+.wide .sr{flex-direction:row;gap:60px;margin-top:calc(50px*var(--k))}
+.wide .sr>div{flex:1 1 0;min-width:0;border-bottom:0;border-top:3px solid var(--rule)}
 h1{font-weight:800;font-stretch:75%;letter-spacing:-.011em;line-height:.98;font-size:calc(92px*var(--k));text-wrap:balance;position:relative}
 .cover h1{font-size:calc(112px*var(--k))}
 h1 p+p{margin-top:.62em;font-size:.56em;font-weight:640;font-stretch:86%;line-height:1.1;letter-spacing:0}
@@ -34,6 +47,7 @@ h1 p+p{margin-top:.62em;font-size:.56em;font-weight:640;font-stretch:86%;line-he
 .cap{position:absolute;left:84px;font-weight:650;font-stretch:88%;font-size:54px;line-height:1.16;letter-spacing:-.005em}
 .v .cap{width:880px;top:1318px;min-height:130px}
 .cap .up{opacity:.34}
+.wide .cap{left:110px;width:1700px;top:950px;font-size:46px;line-height:1.1;white-space:nowrap}
 
 /* chat */
 .chat{display:flex;flex-direction:column;gap:calc(20px*var(--k))}
@@ -144,7 +158,7 @@ tr.hot td{color:var(--red);font-weight:750}
 /* phone notifications */
 .nf{display:flex;flex-direction:column;gap:calc(20px*var(--k))}
 .nf div{background:#fff;border:4px solid var(--ink);border-radius:34px;padding:calc(24px*var(--k)) calc(34px*var(--k));font-size:calc(46px*var(--k));line-height:1.16}
-.nf b{display:flex;justify-content:space-between;font-weight:750;font-stretch:90%}
+.nf b{display:flex;justify-content:space-between;gap:.6em;font-weight:750;font-stretch:90%}
 .nf b span{font-weight:560;opacity:.75}
 
 /* a form to fill in */

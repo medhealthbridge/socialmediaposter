@@ -58,10 +58,11 @@ export async function openPack(file) {
     if (!Number.isInteger(p?.no) || !Array.isArray(p.media) || !p.media.length || !text(p.caption).trim()) throw new Error('A post in this pack is incomplete, so nothing was added.');
     const media = p.media.map(String), picture = text(p.picture);
     for (const name of [...media, ...(picture ? [picture] : [])]) if (!zip.has(folder + name)) throw new Error(`Post ${p.no} is missing its file ${name}, so nothing was added.`);
-    return { no: p.no, week: Number(p.week) || 0, title: text(p.title) || `Post ${p.no}`, caption: p.caption, short: text(p.short), youtube: text(p.youtube), media, picture, alts: p.alts && typeof p.alts === 'object' ? p.alts : {}, narrated: Array.isArray(p.script) };
+    return { no: p.no, week: Number(p.week) || 0, title: text(p.title) || `Post ${p.no}`, caption: p.caption, short: text(p.short), youtube: text(p.youtube), media, picture, alts: p.alts && typeof p.alts === 'object' ? p.alts : {}, narrated: Array.isArray(p.script), day: /^\d{4}-\d\d-\d\d$/.test(p.date) ? p.date : '' };
   });
   return {
     name: text(pack.name) || file.name.replace(/\.zip$/i, ''), posts,
+    ownDays: posts.every((p) => p.day), // made for particular days, like the teasers for a video
     async file(name) {
       const type = TYPES[name.split('.').pop().toLowerCase()];
       if (!type) throw new Error(`${name} is not a picture or a video.`);
@@ -199,6 +200,17 @@ export async function addPack({ pack, posts, accounts, providers, count, io, whe
   }
   return result;
 }
+
+/**
+ * When each post goes out: on its own day if the pack has them, or one a day from `from`.
+ * An own day that has passed gives null, which leaves that post in the queue.
+ *   at(day)   that day at the chosen time, as an ISO date
+ */
+export const schedule = (pack, posts, from, at, now = new Date()) => posts.map((p, i) => {
+  if (!pack.ownDays) return at(addDays(from, i));
+  const iso = at(p.day);
+  return new Date(iso) < now ? null : iso;
+});
 
 /** "2027-01-04" plus n days, counted on the calendar so a clock change never shifts it. */
 export function addDays(day, n) {

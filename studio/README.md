@@ -2,7 +2,7 @@
 
 Turns plain text into finished posts: narrated vertical videos, carousels, and single pictures, in one design (a carbon-copy receipt book). Everything runs on your own machine, so making more costs nothing. It is not part of the deployed app.
 
-The posts themselves are **not in this repository**, because it is public. `year-1/`, `out/` and `packs/` are ignored by git. Keep the zips somewhere safe.
+The posts themselves are **not in this repository**, because it is public. `year-1/`, `workbook/`, `out/`, `packs/` and the review page are ignored by git. Keep the zips somewhere safe.
 
 ## Set up
 
@@ -18,6 +18,7 @@ It needs Node 22, Python 3.12 and Playwright with Chromium.
 cd studio
 node lint.mjs year-1/pack-01.txt                                  # wording, lengths, missing pieces
 node sheet.mjs year-1/pack-01.txt /tmp/sheets                     # contact sheets, to look at every page
+node measure.mjs year-1/pack-01.txt                               # words past their margin, or on top of each other
 node render.mjs year-1/pack-01.txt --out out                      # only draws what changed since last time
 node pack.mjs year-1/pack-01.txt --out out --to packs/weeks-01-04.zip
 ```
@@ -51,11 +52,47 @@ src: Where a figure comes from, if you quote one
 
 `v:` is what the narrator says, one part per row. Leave it out and the words on the page are read. Around a heading's words, `*this*` underlines, `^this^` circles and `~this~` strikes out in red pen.
 
+**Posts for particular days**, like a short teaser for each long video: add `date: 2027-01-24` under the title. When every post in the file has one, the files are named by date and the app offers to put each post on its own day.
+
+```sh
+node pack.mjs year-1/teasers.txt --out out --to packs/teasers.zip --name "Teasers for the long videos"
+```
+
 | Format | Files | Size |
 |---|---|---|
 | `video` | an MP4, a tall cover, a picture for networks without video | 1080×1920, 30 fps |
 | `slides` | one JPEG per page, up to 10 | 1080×1350 |
 | `text`, `card` | one JPEG | 1080×1350 |
+| long videos | an MP4, a thumbnail, captions and the texts | 1920×1080, 30 fps |
+
+## Longer videos for YouTube
+
+`long/` makes widescreen videos of five to eight minutes in the same design. The script format is at the top of `long/parse.mjs`, and `test/long.txt` is a short sample.
+
+```sh
+node long/check.mjs year-1/long-01-03.txt                          # titles, chapters, wording, sums
+node long/render.mjs year-1/long-01-03.txt --cards                 # only the pictures and texts, to look at first
+node long/render.mjs year-1/long-01-03.txt --only 1                # the video
+node long/pack.mjs year-1/long-01-03.txt --to packs                # one zip for each finished video
+```
+
+Each video gets a folder in `out/long/` with everything YouTube asks for: `video.mp4`, `thumbnail.jpg`, `captions.srt`, `youtube.txt` (title, description with chapters, tags, a first comment to pin, and the steps for uploading) and `script.txt`. The words are on the screen as well, one line at a time, and `long/figures.mjs` writes spoken numbers as figures, so "forty five dollars" is shown as $45.
+
+**In your own voice:** read `script.txt` aloud into your phone, in one go. If you stumble, stop and say the line again. Then:
+
+```sh
+node long/render.mjs year-1/long-01-03.txt --only 1 --mine my-recording.m4a
+```
+
+It finds every page in the recording, keeps your last try, shortens the long silences and times the pictures to you. It tells you what it changed, and what it couldn't find.
+
+## Pictures for the page itself
+
+A profile picture, the small mark YouTube puts on videos, and banners for Facebook, YouTube, X and LinkedIn. The words stay inside the part that phones don't cut off.
+
+```sh
+node brand/build.mjs --name "Your Page" --word page --line "What it's about, in one line" --out out/brand
+```
 
 ## Before you post
 

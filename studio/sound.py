@@ -53,6 +53,19 @@ def bed(name):
     return beds[name]
 
 
+def playlist(names, n):
+    """For long videos: one tune after another, each to its own ending, until the time is filled."""
+    out, at, k = np.zeros((n, 2)), 0, 0
+    while at < n:
+        x = bed(names[k % len(names)])
+        heard = np.nonzero(np.abs(x).max(axis=1) > db(-62))[0][-1] + int(0.7 * SR)
+        x = x[:min(len(x), heard)]
+        m = min(len(x), n - at)
+        out[at:at + m] += x[:m]
+        at, k = at + len(x), k + 1
+    return out
+
+
 def clip(path):
     if path not in clips:
         x, sr = sf.read(path)
@@ -69,8 +82,11 @@ def mix(job):
         voice[i:i + m] += c[:m]
     voice *= db(-17 - meter.integrated_loudness(voice))
     out = np.repeat(voice[:, None], 2, axis=1)
-    b = bed(job["bed"])
-    b = np.tile(b, (n // len(b) + 1, 1))[:n].copy()
+    if "beds" in job:
+        b = playlist(job["beds"], n)
+    else:
+        b = bed(job["bed"])
+        b = np.tile(b, (n // len(b) + 1, 1))[:n].copy()
     k = int(0.5 * SR)
     b[:k] *= np.linspace(0, 1, k)[:, None]
     k = min(n, int(1.4 * SR))

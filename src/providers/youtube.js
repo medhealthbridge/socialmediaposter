@@ -74,6 +74,7 @@ export const provider = {
   validate(text) {
     const [first = ''] = text.split('\n');
     if (first.trim().length > 100) return 'the first line becomes the video title and must be 100 characters or fewer';
+    if (/[<>]/.test(text)) return 'take out the < and > signs, because YouTube refuses them in a title or description';
   },
 
   async publish({ config, app, text, media, saveConfig, aiLabel }) {

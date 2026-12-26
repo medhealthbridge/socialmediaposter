@@ -4,6 +4,7 @@
  *   ## 1 | replies | The slow reply              a week: number, pillar, theme
  *   === mon video | She asked your price at 9:12  a post: day, format, title
  *   take: One sentence that stands on its own.    used with the title on short networks
+ *   date: 2027-01-24                              only for posts that belong on one particular day
  *   [chat] Heading shown on the page              a scene (one page of the receipt book)
  *   < 9:12 | Hi! How much?                        its rows; the meaning depends on the scene
  *   v: She was ready. | Three hours passed.       what the narrator says, one part per row
@@ -22,7 +23,7 @@ const cells = (s) => s.split(/\s*\|\s*/).map((x) => x.trim());
 export const plain = (s) => String(s ?? '').replace(/\*([^*]+)\*/g, '$1').replace(/\^([^^]+)\^/g, '$1').replace(/~([^~]+)~/g, '$1');
 
 /** One row of a scene. Each kind of scene reads its rows its own way. */
-function row(type, line, at) {
+export function row(type, line, at) {
   const c = cells(line);
   const lead = (re) => { const m = line.match(re); return m ? cells(line.slice(m[0].length)) : null; };
   switch (type) {
@@ -81,11 +82,12 @@ export function parse(text, file = 'content') {
       week.posts.push(post); scene = block = null; return;
     }
     if (!post) { if (line) fail(n, `unexpected text: ${line.slice(0, 40)}`); return; }
-    if ((m = /^(take|cap|tags|src):\s*(.*)$/.exec(line))) {
+    if ((m = /^(take|date|cap|tags|src):\s*(.*)$/.exec(line))) {
       const [, key, rest] = m;
       scene = null; block = null;
       if (key === 'take') post.take = rest;
       if (key === 'src') post.src = rest;
+      if (key === 'date') { if (!/^\d{4}-\d\d-\d\d$/.test(rest)) fail(n, `a date looks like 2027-01-24, not "${rest}"`); post.date = rest; }
       if (key === 'tags') post.tags = rest.split(/[\s,]+/).filter(Boolean).map((t) => t.replace(/^#/, ''));
       if (key === 'cap') { block = 'cap'; post.caption = rest; }
       return;

@@ -17,11 +17,11 @@ const money = (s) => { const m = /^-?\s*[$₱]\s?([\d,]+(?:\.\d+)?)$/.exec(Strin
 
 const titles = new Map(), lines = new Map();
 for (const w of weeks) {
-  if (w.posts.map((p) => p.day).join() !== DAYS.join()) say(bad, { file: files.find((f) => f), no: `week ${w.week}` }, `has ${w.posts.map((p) => p.day).join(' ')}`);
+  if (!w.posts.every((p) => p.date) && w.posts.map((p) => p.day).join() !== DAYS.join()) say(bad, { file: files.find((f) => f), no: `week ${w.week}` }, `has ${w.posts.map((p) => p.day).join(' ')}`);
 }
 for (const p of posts) {
   const t = texts(p);
-  if (FORMAT[p.day] !== p.format) say(bad, p, `${p.day} should be ${FORMAT[p.day]}, is ${p.format}`);
+  if (p.date) { if (DAYS[(new Date(`${p.date}T12:00Z`).getUTCDay() + 6) % 7] !== p.day) say(bad, p, `${p.date} isn't a ${p.day}`); } else if (FORMAT[p.day] !== p.format) say(bad, p, `${p.day} should be ${FORMAT[p.day]}, is ${p.format}`);
   if (len(p.title) > 70) say(bad, p, `title is ${len(p.title)} characters`);
   const key = p.title.toLowerCase(); if (titles.has(key)) say(bad, p, `same title as #${titles.get(key)}`); titles.set(key, p.no);
   if (!p.take) say(bad, p, 'no take');

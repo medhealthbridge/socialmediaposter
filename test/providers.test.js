@@ -388,6 +388,7 @@ test('YouTube: resumable upload, title from the first line, visibility choice, s
   const png = await svc.media.save(u1, chunks(PNG), { filename: 'p.png' });
   assert.match((await svc.problems(u1, { text: 'x', media: [png.id], accountIds: [acc.id] })).join(), /only videos/);
   assert.match((await svc.problems(u1, { text: 'x'.repeat(120) + '\nbody', media: [m.id], accountIds: [acc.id] })).join(), /100 characters or fewer/);
+  assert.match((await svc.problems(u1, { text: 'Stock sheet\n=IF(B2<=C2,1,0)', media: [m.id], accountIds: [acc.id] })).join(), /< and > signs/);
   const post = await svc.createPost(u1, { text: 'My holiday video\nShot last week.', media: [m.id], accountIds: [acc.id], publishNow: true });
   globalThis.fetch = realFetch;
   assert.equal(post.status, 'published', JSON.stringify(post.deliveries));

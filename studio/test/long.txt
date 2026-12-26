@@ -1,0 +1,47 @@
+// A short widescreen video that uses the parts only long videos have. Made up from start to finish.
+# 1 | 2027-01-24 | replies | Sample: the plant shop that answers
+thumb: Nobody *answered*
+art: [chat]
+art: < | Do you have ferns?
+art: > | Yes! Three left.
+weeks: 1      book: 1
+about: A sample video for trying out the studio.
+keys: sample, plant shop
+pin: Which part would you change first?
+copy: The reply | Hi [name]! Yes, we have [plant], for [price]. Want me to keep one for you until [day]?
+
+@ One minute after closing
+[phone] It's 6:01
+Tess | Do you have ferns? | 6:01
+Joy | Are you open? | 6:02
+v: Two people wrote to the plant shop, one minute after it closed. | One of them wants a fern for her desk. | The other just wants to know if anybody's there.
+[say] Nobody answered. *They bought it somewhere else.*
+v: Nobody answered. So they bought it somewhere else, and nobody at the shop ever knew.
+
+@ What to send instead
+[steps] Three parts
+Their name
+Yes or no | with the price
+One question back
+v: A good reply has three parts, and you can write all of them once. | Start with their name. | Then a clear yes or no, with the price. | And finish with one easy question, so the conversation keeps going.
+
+@ What people see when they search
+[search] plant shop near me
+* Green Corner | 4.9 | 212 | Open until 6
+Leaf House | 4.1 | 9
+intro: And when somebody searches, this is what they see.
+v: Green Corner tells you when it closes, so you know it's worth the walk. | Leaf House doesn't say anything at all, so Green Corner gets the visit, and probably the fern.
+you: Say which shop near you always answers.
+
+@ What it was worth
+[receipt] One evening
+Fern for a desk | $18
+Pot | $12
+= Missed | $30
+v: Here's what that evening cost. | Eighteen dollars for the fern. | Twelve for a pot, because nobody buys only the fern. | That's thirty dollars, on one ordinary evening, all for want of a reply that takes one minute to write.
+film: The shop's door at closing time.
+
+@ Before you go
+[cta] The reply is in the *description.*
+Next: the sign on the door
+v: The reply is in the description, so you can copy it and change anything you like. Try it on the next person who writes to you after closing time. And next time, we'll fix the sign on the door.

@@ -13,8 +13,8 @@
   const el = (tag, cls = '', html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
   const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   const DATE = /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?) (?=\d{1,2}\b)/g;
-  const nice = (s) => esc(s).replace(/(\S)'(?=\S)/g, '$1’').replace(/(^|[\s(“])"(?=\S)/g, '$1“').replace(/"/g, '”').replace(/'/g, '’')
-    .replace(DATE, '$1\u00a0').replace(/(\d) (?=[ap]m\b)/g, '$1\u00a0'); // June 2 and 3 pm stay on one line
+  const nice = (s) => (/=[A-Z]+\(/.test(s) ? esc(s) : esc(s).replace(/(\S)'(?=\S)/g, '$1’').replace(/(^|[\s(“])"(?=\S)/g, '$1“').replace(/"/g, '”').replace(/'/g, '’')
+    .replace(DATE, '$1\u00a0').replace(/(\d) (?=[ap]m\b)/g, '$1\u00a0')); // June 2 and 3 pm stay on one line
   const seeded = (n) => () => { n |= 0; n = (n + 0x6D2B79F5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const ease = { out: (p) => 1 - (1 - p) ** 3, in: (p) => p ** 2.4, lin: (p) => p, back: (p) => 1 + 2.4 * (p - 1) ** 3 + 1.4 * (p - 1) ** 2 };
 
@@ -102,19 +102,20 @@
   /** The marked phrases inside a node, each as the list of pieces it is made of. */
   const phrases = (node) => { const m = new Map(); for (const e of node.querySelectorAll('[data-pen]')) m.set(e.dataset.g, [...(m.get(e.dataset.g) || []), e]); return [...m.values()]; };
   const starPath = 'M12 1.6l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.7l-6.4 3.5L7 14.100l-5.300-5 7.200-.9z';
-  const stars = (n) => `<span class="star">${[1, 2, 3, 4, 5].map((i) => { const f = Math.max(0, Math.min(1, n - i + 1)); const id = `s${Math.round(f * 100)}`; return `<svg viewBox="0 0 24 24"><defs><linearGradient id="${id}"><stop offset="${f}" stop-color="currentColor"/><stop offset="${f}" stop-color="transparent"/></linearGradient></defs><path d="${starPath}" fill="url(#${id})" stroke="currentColor" stroke-width="1.700"/></svg>`; }).join('')}</span>`;
+  let starNo = 0; // every star names its own fill: one shared with a page that's hidden comes out empty
+  const stars = (n) => `<span class="star">${[1, 2, 3, 4, 5].map((i) => { const f = Math.max(0, Math.min(1, n - i + 1)); const id = `star${++starNo}`; return `<svg viewBox="0 0 24 24"><defs><linearGradient id="${id}"><stop offset="${f}" stop-color="currentColor"/><stop offset="${f}" stop-color="transparent"/></linearGradient></defs><path d="${starPath}" fill="url(#${id})" stroke="currentColor" stroke-width="1.700"/></svg>`; }).join('')}</span>`;
 
   // ---------- timing of rows inside a scene
   const MARKS_LAST = new Set(['tags', 'search', 'bars', 'times', 'week']);
   function times(sc, n) {
     if (still) return { row: Array(n).fill(-1), last: -1 };
-    const g = sc.segs || [], s = sc.start, e = sc.end;
+    const g = sc.segs || [], s = sc.start, e = sc.end, closing = MARKS_LAST.has(sc.type) && !sc.intro; // an extra part either opens the page or sets off the red pen
     let row;
     if (g.length === n) row = g.slice();
-    else if (g.length === n + 1) row = MARKS_LAST.has(sc.type) ? g.slice(0, n) : g.slice(1);
+    else if (g.length === n + 1) row = closing ? g.slice(0, n) : g.slice(1);
     else { const a = s + 0.35, b = Math.max(a, e - 1.2); row = Array.from({ length: n }, (_, i) => a + (b - a) * (n === 1 ? 0 : i / (n - 1))); }
     if (sc.first) row[0] = -1;
-    const last = MARKS_LAST.has(sc.type) && g.length === n + 1 ? g[n] : Math.max(row[n - 1] + 0.45, e - 1.3);
+    const last = closing && g.length === n + 1 ? g[n] : Math.max(row[n - 1] + 0.45, e - 1.3);
     return { row, last };
   }
 
@@ -216,7 +217,9 @@
       b.classList.add('door');
       b.innerHTML = '<svg class="str" viewBox="0 0 880 150" preserveAspectRatio="none"><path d="M150 150L440 14L730 150" fill="none" stroke="currentColor" stroke-width="6" vector-effect="non-scaling-stroke"/></svg><svg class="str" viewBox="0 0 880 150" preserveAspectRatio="xMidYMin meet"><circle cx="440" cy="14" r="13" fill="currentColor"/></svg>';
       const p = el('div', 'plate', [sc.heading, ...sc.rows.map((r) => r.text)].map((x) => `<div>${nice(x)}</div>`).join('')); b.append(p);
-      if (!still && !sc.first) { b.style.transformOrigin = '50% 0'; const s = sc.start; at(s, 1.1, (e, ) => { b.style.transform = `rotate(${Math.sin(e * 11) * 5 * (1 - e)}deg)`; }, 'lin'); }
+      const wide = stage.classList.contains('wide');
+      if (wide && !still) { const T = times(sc, sc.rows.length); sc.rows.forEach((r, i) => pop(p.children[i + 1], sc.segs?.[i + 1] ?? T.row[i], 0.8)); }
+      if (!still && (!sc.first || wide)) { b.style.transformOrigin = '50% 0'; const s = sc.start; at(s, 1.1, (e, ) => { b.style.transform = `rotate(${Math.sin(e * 11) * 5 * (1 - e)}deg)`; }, 'lin'); }
     },
     phone(sc, b) { const box = el('div', 'nf'); b.append(box); const T = times(sc, sc.rows.length); sc.rows.forEach((r, i) => { const l = el('div', '', `<b>${nice(r.name)}<span>${nice(r.time)}</span></b>${nice(r.text)}`); box.append(l); pop(l, T.row[i], 0.9, 'pop'); }); },
     form(sc, b) { const f = el('div', 'fm'); b.append(f); const T = times(sc, sc.rows.length); sc.rows.forEach((r, i) => { const l = el('div', '', `<label>${nice(r.label)}</label>`), v = el('span', 'hand', nice(r.value) || '&nbsp;'); l.append(v); f.append(l); if (r.value) write(v, T.row[i], 0.4); }); },
@@ -236,22 +239,25 @@
   function page(spec, sc, i) {
     const sheet = el('section', 'sheet');
     sheet.dataset.type = sc.type;
-    sheet.style.setProperty('--paper', PAPER[(spec.no - 1 + i) % PAPER.length]);
-    sheet.style.zIndex = String(100 - i);
-    sheet.append(el('div', 'perf'), el('div', 'no', `N<sup>o</sup>${String(spec.no).padStart(4, '0')}`));
-    if (spec.handle) sheet.append(el('div', 'handle', esc(spec.handle)));
+    const paper = (j) => PAPER[(spec.no - 1 + (spec.papers ? spec.papers[j] : j)) % PAPER.length], wide = spec.W > spec.H;
+    sheet.style.setProperty('--paper', paper(i));
+    sheet.style.zIndex = String(900 - i);
+    sheet.append(el('div', 'perf'), el('div', 'no', `N<sup>o</sup>${esc(spec.label ?? String(spec.no).padStart(4, '0'))}`));
+    if (sc.tab || spec.handle) sheet.append(el('div', 'handle', nice(sc.tab || spec.handle)));
     const st = el('div', 'stack');
-    for (let j = i + 1; j < spec.pages; j++) { const s = el('i'); s.style.setProperty('--c', PAPER[(spec.no - 1 + j) % PAPER.length]); st.append(s); }
+    for (let j = i + 1; j < Math.min(spec.pages, wide ? i + 7 : Infinity); j++) { const s = el('i'); s.style.setProperty('--c', paper(j)); st.append(s); }
     sheet.append(st);
     const c = el('div', 'content'); sheet.append(c);
     const wordy = ['say', 'cta', 'big'].includes(sc.type);
     if (sc.type === 'say' || sc.type === 'cta') c.classList.add('sayer');
     if (sc.type === 'big') c.classList.add('bigh');
-    if (i === 0) c.classList.add('cover');
+    if (i === 0 && !spec.thumb) c.classList.add('cover');
+    if (sc.endpage) c.classList.add('endpage');
     if (sc.type === 'search') { sc.query = sc.heading; sc.heading = ''; }
     let h = null;
-    if (sc.heading && sc.type !== 'sign') {
-      h = el('h1'); h.append(el('p', '', rich(sc.heading)));
+    const title = spec.thumb || (sc.type !== 'sign' && sc.heading); // a thumbnail has its own words beside the picture
+    if (title) {
+      h = el('h1'); h.append(el('p', '', rich(title)));
       if (sc.type === 'say' || sc.type === 'cta') for (const r of sc.rows) h.append(el('p', '', rich(r.text)));
       c.append(h);
     }
@@ -264,9 +270,11 @@
     if (h) {
       const ws = [...h.querySelectorAll('.w')], spoken = sc.words || [], follow = !still && wordy && sc.type !== 'big' && ws.length === spoken.length;
       if (follow && !sc.first) ws.forEach((w, k) => show(w, spoken[k].s));
+      const said = wide && !still && !follow && (sc.type === 'say' || sc.type === 'cta') && spoken.length ? cues(h, ws, sc) : null;
+      if (said) ws.forEach((w, k) => { if (said[k] > sc.start + 0.05) show(w, said[k]); });
       for (const m of phrases(h)) {
         const k = ws.indexOf(m.at(-1).closest('.w'));
-        const t = still ? -1 : follow ? spoken[k].e - 0.04 : sc.type === 'big' || !sc.first ? sc.start + 0.75 : 0.7;
+        const t = still ? -1 : said ? Math.max(said[k], sc.start) + 0.6 : follow ? spoken[k].e - 0.04 : sc.type === 'big' || !sc.first ? sc.start + 0.75 : 0.7;
         mark(m, m[0].dataset.pen, t);
       }
       if (sc.type === 'big' && !still && !sc.first) count(ws, sc);
@@ -274,14 +282,16 @@
     for (const m of b.isConnected ? phrases(b) : []) mark(m, m[0].dataset.pen, still ? -1 : sc.end - 1.2);
     if (sc.stamp) {
       const host = b.isConnected ? b : c, s = el('div', 'stamp', nice(sc.stamp));
-      host.append(s); s.style.right = '6px'; s.style.top = 'calc(100% - .42em)';
+      host.append(s); if (spec.thumb) { s.style.left = '-56px'; s.style.top = 'calc(100% - .8em)'; } else { s.style.right = '6px'; s.style.top = 'calc(100% - .42em)'; } // YouTube covers a thumbnail's bottom right corner
       if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
       sheet.dataset.stamp = '1';
       const t = still ? -1 : Math.max(sc.start + 0.9, sc.end - 1.15), rot = -8 + jit(2);
       s.style.transform = `rotate(${rot}deg)`;
       if (t > 0) { show(s, t); sound(t + 0.1, 'stamp'); at(t, 0.13, (p) => { s.style.transform = `rotate(${rot}deg) scale(${1.7 - 0.7 * p})`; }, 'in'); }
     }
-    if (!still && !wordy && sc.words?.length) captions(sheet, sc);
+    if (wide && !wordy && h && b.isConnected && (spec.thumb || !['sheet', 'week'].includes(sc.type))) c.classList.add('two'); // heading beside the page, not above it
+    if (!still && !wide && !wordy && sc.words?.length) captions(sheet, sc);
+    if (!still && wide && sc.words?.length) subtitles(sheet, sc, wordy ? h : null);
     fit(spec, sheet, c, sc);
     inkMarks(sheet);
     if (!still) {
@@ -293,6 +303,23 @@
       }
     }
     return sheet;
+  }
+
+  /** For a statement that sums up what is being said: when each of its sentences comes up in the voice. */
+  function cues(h, ws, sc) {
+    const stem = (s) => s.toLowerCase().replace(/[^a-z0-9$]/g, '').slice(0, 5), stems = (list) => new Set(list.map(stem).filter((x) => x.length > 3 || /\d/.test(x)));
+    const cut = (list, text, brk) => { const out = [[]]; list.forEach((w, i) => { if (out.at(-1).length && brk?.(w, list[i - 1])) out.push([]); out.at(-1).push(w); if (/[.!?…]["”’]?$/.test(text(w))) out.push([]); }); return out.filter((g) => g.length); };
+    const lines = cut(ws, (w) => w.textContent, (w, p) => w.closest('p') !== p.closest('p')), said = cut(sc.words, (w) => w.w).map((g) => ({ t: g[0].s, words: stems(g.map((w) => w.w)) }));
+    let from = 0, t = sc.start; const when = new Map();
+    lines.forEach((line, i) => {
+      if (i) {
+        const want = stems(line.map((w) => w.textContent)); let best = -1, score = 0;
+        said.forEach((s, k) => { if (k < from) return; const hit = [...want].filter((x) => s.words.has(x)).length; if (hit > score) { score = hit; best = k; } });
+        t = Math.min(Math.max(t + 0.7, best < 0 ? 0 : said[best].t - 0.05), sc.end - 1.6); if (best >= 0) from = best;
+      }
+      line.forEach((w) => when.set(w, t));
+    });
+    return ws.map((w) => when.get(w));
   }
 
   function count(ws, sc) {
@@ -317,14 +344,43 @@
     });
   }
 
+  /** The same on a widescreen page: one line at its foot, changing with each phrase, so a page that's being talked about never stands still. */
+  function subtitles(sheet, sc, shown) {
+    const box = el('div', 'cap'), max = sc.endpage ? 46 : 64; sheet.append(box);
+    const len = (g) => g.map((x) => x.w).join(' ').length, lines = [[]];
+    for (const w of sc.caps || sc.words) { lines.at(-1).push(w); if (/[.!?…]["”’]?$/.test(w.w)) lines.push([]); }
+    // "Oh." goes with the sentence after it, or it's gone before anyone has read it
+    const said = []; for (const g of lines.filter((x) => x.length)) { const p = said.at(-1); if (p && len(p) < 15 && len(p) + len(g) < max && g[0].s - p.at(-1).e < 0.9) p.push(...g); else said.push(g); }
+    const plain = (w) => w.toLowerCase().replace(/[^a-z0-9$’']/g, ''), big = shown ? new Set([...shown.querySelectorAll('.w')].map((w) => plain(w.textContent))) : null;
+    const groups = said.filter((g) => !big || g.filter((w) => big.has(plain(w.w))).length < g.length * 0.75) /* else it's on the page already, much larger */.flatMap((g) => split(g, max, len));
+    groups.forEach((g, k) => {
+      const p = el('div', '', nice(g.map((w) => w.w).join(' '))); box.append(p);
+      const from = !k && g[0].s - sc.start < 0.6 ? sc.start : g[0].s, to = Math.min(groups[k + 1]?.[0].s ?? Infinity, g.at(-1).e + 1.6, sc.end + TEAR);
+      at(from, 0, (v) => { p.dataset.on = v ? '1' : ''; p.style.display = p.dataset.on && !p.dataset.off ? '' : 'none'; });
+      at(to, 0, (v) => { p.dataset.off = v ? '1' : ''; p.style.display = p.dataset.on && !p.dataset.off ? '' : 'none'; });
+    });
+  }
+  /** Cut a long sentence into lines of about the same length, where a reader would take a breath. */
+  function split(g, max, len) {
+    const n = Math.ceil(len(g) / max); if (n < 2) return [g];
+    const want = len(g) / n, cost = (i) => {
+      const w = g[i - 1].w.replace("'", '’'), next = g[i].w; if (/[,;:]["”’]?$/.test(w)) return 0;
+      return (/^(the|a|an|of|to|in|on|at|for|with|from|by|as|your|my|our|his|her|their|its|it’s|that’s|there’s|he’s|she’s|they’re|you’re|we’re|i’m|is|are|was|were|be|i|he|she|we|they|you|and|but|or|so|if|because|not|don’t|can’t|won’t|very|no|this|these|those|every|who|that|two|three|four|five|six|seven|eight|nine|\d+)$/i.test(w) ? 45 : 0)
+        + (/^(and|but|or|so|because|that|which|who|when|while|if|then|than|where|what|how|as)$/i.test(next) ? 8 : /^(for|with|from|in|on|at|to|by|before|after|until|without|about|into)$/i.test(next) ? 14 : 30);
+    };
+    const best = [[0, []]];
+    for (let j = 1; j <= g.length; j++) for (let i = 0; i < j; i++) { const l = len(g.slice(i, j)); if (!best[i] || l > max) continue; const c = best[i][0] + ((l - want) / 5) ** 2 + (i ? cost(i) : 0); if (!best[j] || c < best[j][0]) best[j] = [c, [...best[i][1], g.slice(i, j)]]; }
+    return best[g.length]?.[1] || [g];
+  }
+
   /** Make the page fill its space without spilling: one scale for everything on it. */
   function fit(spec, sheet, c, sc) {
-    const tall = spec.H > 1500, room = (tall ? (sheet.querySelector('.cap') ? 1290 : 1450) : 1350 - 56 - sheet.querySelector('.stack').offsetHeight) - c.offsetTop - (sheet.dataset.stamp ? 60 : 0);
+    const tall = spec.H > 1500, wide = spec.W > spec.H, wordyPage = sc.type === 'say' || sc.type === 'cta', room = (tall ? (sheet.querySelector('.cap') ? 1290 : 1450) : wide && sheet.querySelector('.cap') ? (wordyPage ? 900 : 910) : spec.H - 56 - sheet.querySelector('.stack').offsetHeight) - c.offsetTop - (sheet.dataset.stamp ? (spec.thumb ? 120 : 60) : 0);
     // A picture that stands alone may go larger than a page of a set.
-    const big = ({ say: tall ? 2.05 : 1.75, cta: tall ? 2.05 : 1.75, sign: 1.75, big: 1.35, sheet: 1.55, phone: 1.55, note: 1.6, bars: 1.55, form: 1.5, list: 1.45, receipt: 1.42, times: 1.42, tags: 1.4, steps: 1.36 }[sc.type] ?? 1.28) * (spec.pages === 1 && !tall ? 1.3 : 1);
+    let scaled = c, big = ({ say: tall ? 2.05 : wide ? 2.4 : 1.75, cta: tall ? 2.05 : 1.75, sign: 1.75, big: 1.35, chat: wide ? 1.6 : 1.28, prompt: wide ? 1.5 : 1.28, search: wide ? 1.8 : 1.28, sheet: 1.55, phone: 1.55, note: 1.6, bars: 1.55, form: 1.5, list: 1.45, receipt: 1.42, times: 1.42, tags: 1.4, steps: 1.36 }[sc.type] ?? 1.28) * (wide ? 1.12 : spec.pages === 1 && !tall ? 1.3 : 1);
     const br = c.querySelector('.br'), figs = br ? [...br.querySelectorAll('strong')] : [];
     const over = (k) => {
-      c.style.setProperty('--k', k);
+      scaled.style.setProperty('--k', k);
       if (br) { const lab = Math.max(...figs.map((f) => f.offsetWidth)) + 26; br.style.setProperty('--lab', `${lab}px`); if (lab > br.clientWidth * 0.6) return true; }
       if (c.offsetHeight > room) return true;
       const w = c.clientWidth + 1;
@@ -336,6 +392,9 @@
     let hi = big;
     const settle = () => { let lo = 0.4; hi = big; if (over(hi)) { for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2; if (over(m)) hi = m; else lo = m; } over(lo); hi = lo; } };
     if (sc.type === 'note') c.classList.add('oneline'); // handwriting keeps the line breaks it was written with
+    if (spec.thumb) { // a thumbnail is seen an inch wide: picture and words each go as large as their half allows
+      const h = c.querySelector('h1'); h.style.fontSize = '0'; scaled = c.querySelector('.body'); big = { receipt: 1.8, phone: 2 }[sc.type] ?? 3; settle(); h.style.fontSize = ''; scaled = c; big = 2.4;
+    }
     settle();
     if (sc.type === 'note' && hi < 0.85) { c.classList.remove('oneline'); settle(); }
     if (sc.type === 'times') {
@@ -344,7 +403,8 @@
     }
     // A short page breathes under its heading instead of leaving all the space at the foot.
     const spare = room - c.offsetHeight, body = c.querySelector('.body');
-    if (body && c.querySelector('h1') && spare > 60) body.style.marginTop = `${parseFloat(getComputedStyle(body).marginTop) + (spec.pages === 1 && !tall ? Math.min(240, spare * 0.42) : Math.min(90, spare * 0.3))}px`;
+    if (wide) c.style.top = `${c.offsetTop + Math.max(0, spare * 0.44)}px`;
+    else if (body && c.querySelector('h1') && spare > 60) body.style.marginTop = `${parseFloat(getComputedStyle(body).marginTop) + (spec.pages === 1 && !tall ? Math.min(240, spare * 0.42) : Math.min(90, spare * 0.3))}px`;
     // Anything past the edge of its column (a slightly turned receipt is allowed its corners).
     const edge = c.getBoundingClientRect(), foot = edge.top + room + 34;
     let spill = 0;
@@ -360,7 +420,7 @@
       stage.replaceChildren(); anims = []; events = []; marks = [];
       rnd = seeded(spec.no * 7919 + (spec.offset || 0) * 31);
       still = !spec.duration;
-      stage.className = spec.H > 1500 ? 'v' : 's';
+      stage.className = spec.W > spec.H ? `wide${spec.thumb ? ' thumb' : ''}` : spec.H > 1500 ? 'v' : 's';
       stage.style.width = `${spec.W}px`; stage.style.height = `${spec.H}px`;
       await document.fonts.load('800 90px Archivo'); await document.fonts.load('90px Pen'); await document.fonts.ready;
       const from = spec.offset || 0;

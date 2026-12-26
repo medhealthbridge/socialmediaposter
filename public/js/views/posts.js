@@ -1,5 +1,5 @@
 import { $, $$, api, state, esc, icon, toast, modal, debounce, refreshCounts, busy, avatar, netLabel, countFor, fmt, fromLocalInput, uploadFile, NEEDS_BLOB } from '../core.js';
-import { openPack, addPack, addDays } from '../packs.js';
+import { openPack, addPack, addDays, schedule } from '../packs.js';
 import { postItem, postAction, publishToast } from './postcard.js';
 
 const TABS = [['queued', 'Queue'], ['scheduled', 'Scheduled'], ['published', 'Published'], ['failed', 'Needs attention'], ['all', 'All']];
@@ -96,6 +96,7 @@ function contentPack(box, dialog, after) {
 
   const chosen = () => { const w = Number($('#packWeek', form).value); return w ? pack.posts.filter((p) => p.week === w) : pack.posts; };
   const dated = () => $('#packWhen .on', form)?.dataset.w === 'dates' && picked.size > 0;
+  const times = (posts) => schedule(pack, posts, $('#packDay', form).value, (day) => fromLocalInput(`${day}T${$('#packTime', form).value || '09:00'}`));
   function redraw() {
     const n = chosen().length;
     $$('.chip', form).forEach((c) => { const on = picked.has(Number(c.dataset.id)); c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
@@ -106,8 +107,10 @@ function contentPack(box, dialog, after) {
     $('#packWhen', form).hidden = !picked.size;
     $('#packDates', form).hidden = !dated();
     if (dated()) {
-      const from = $('#packDay', form).value;
-      $('#packSpan', form).innerHTML = from ? `These go out <b>by themselves</b>, one a day until ${esc(fmt.date(fromLocalInput(`${addDays(from, n - 1)}T12:00`)))}.${state.settings.autoPublish ? '' : ' Automatic publishing is not switched on yet: <a href="#/settings?s=schedule">set it up</a> first.'}` : '';
+      const from = $('#packDay', form).value, date = (day) => esc(fmt.date(fromLocalInput(`${day}T12:00`)));
+      const past = pack.ownDays ? times(chosen()).filter((t) => !t).length : 0;
+      const span = pack.ownDays ? `each on its own day, from ${date(pack.posts[0].day)} to ${date(pack.posts.at(-1).day)}.${past ? ` ${past === 1 ? 'One of those days has passed, so that post waits' : `${past} of those days have passed, so those posts wait`} in your queue.` : ''}` : from && `one a day until ${date(addDays(from, n - 1))}.`;
+      $('#packSpan', form).innerHTML = past === n ? 'All of these days have passed. Keep the posts in the queue instead.' : span ? `These go out <b>by themselves</b>, ${span}${state.settings.autoPublish ? '' : ' Automatic publishing is not switched on yet: <a href="#/settings?s=schedule">set it up</a> first.'}` : '';
     }
     $('#packGo', form).innerHTML = dated() ? `${icon('clock')} Schedule ${plural(n, 'post')}` : `${icon('queue')} Add ${plural(n, 'post')} to the queue`;
   }
@@ -121,12 +124,12 @@ function contentPack(box, dialog, after) {
     const weeks = [...new Set(pack.posts.map((p) => p.week))].filter(Boolean);
     const next = new Date(); next.setDate(next.getDate() + ((8 - next.getDay()) % 7 || 7));
     form.innerHTML = `<div><b>${esc(pack.name)}</b><div class="muted small">${plural(pack.posts.length, 'post')}: ${[videos && plural(videos, 'video'), many && plural(many, 'carousel'), pack.posts.length - videos - many && plural(pack.posts.length - videos - many, 'picture')].filter(Boolean).join(', ')}</div></div>
-      ${weeks.length > 1 ? `<label class="field" style="max-width:220px">Which posts<select id="packWeek"><option value="0">All of them</option>${weeks.map((w) => `<option value="${w}">Week ${w}</option>`).join('')}</select></label>` : '<input type="hidden" id="packWeek" value="0">'}
+      ${weeks.length > 1 && !pack.ownDays ? `<label class="field" style="max-width:220px">Which posts<select id="packWeek"><option value="0">All of them</option>${weeks.map((w) => `<option value="${w}">Week ${w}</option>`).join('')}</select></label>` : '<input type="hidden" id="packWeek" value="0">'}
       <div class="col" style="gap:6px"><span class="small bold">Post to</span>
         <div class="row">${accounts.map((a) => `<button type="button" class="chip" data-id="${a.id}" data-tip="${esc(`${netLabel(a.type)} · ${a.handle || a.name}`)}">${avatar(a, 'sm')}<span class="ellipsis" style="max-width:150px">${esc(a.name)}</span></button>`).join('')}</div>
         <span class="muted small" id="packNone"></span></div>
-      <div class="col" id="packWhen" style="gap:8px"><div class="seg" style="justify-self:start"><button type="button" class="on" data-w="queue">${icon('queue')} Keep in the queue</button><button type="button" data-w="dates">${icon('clock')} One a day</button></div>
-        <div id="packDates" class="col" style="gap:6px"><div class="row" style="align-items:end"><label class="field">First post<input type="date" id="packDay" value="${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}"></label><label class="field">Time<input type="time" id="packTime" value="09:00"></label><span class="muted small" style="padding-bottom:9px">${esc(state.user.tz)}</span></div><p class="small" id="packSpan"></p></div></div>
+      <div class="col" id="packWhen" style="gap:8px"><div class="seg" style="justify-self:start"><button type="button" class="on" data-w="queue">${icon('queue')} Keep in the queue</button><button type="button" data-w="dates">${icon('clock')} ${pack.ownDays ? 'On their own days' : 'One a day'}</button></div>
+        <div id="packDates" class="col" style="gap:6px"><div class="row" style="align-items:end"><label class="field"${pack.ownDays ? ' hidden' : ''}>First post<input type="date" id="packDay" value="${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}"></label><label class="field">Time<input type="time" id="packTime" value="09:00"></label><span class="muted small" style="padding-bottom:9px">${esc(state.user.tz)}</span></div><p class="small" id="packSpan"></p></div></div>
       ${videos ? `<label class="check small"><span class="switch"><input type="checkbox" id="packAi" checked><span></span></span> The voice in the videos is made by a computer: add the AI label</label>` : ''}
       <div class="row"><button type="button" class="btn primary" id="packGo"></button><button type="button" class="btn ghost" id="packStop" hidden>Stop</button></div>
       <div id="packProg" hidden><progress max="1" value="0" style="width:100%"></progress><div class="small text-2" id="packStep"></div></div>`;
@@ -143,8 +146,9 @@ function contentPack(box, dialog, after) {
     if (state.storage === 'none') throw new Error(NEEDS_BLOB);
     const posts = chosen(), dates = dated(), day = $('#packDay', form).value, time = $('#packTime', form).value;
     if (dates && (!day || !time)) throw new Error('Pick the first day and a time');
-    const when = (i) => (dates ? fromLocalInput(`${addDays(day, i)}T${time}`) : null);
-    if (dates && new Date(when(0)) < new Date()) throw new Error('The first post would be in the past. Pick a later day or time.');
+    const plan = dates ? times(posts) : [], when = (i) => plan[i] ?? null;
+    if (dates && !plan.some(Boolean)) throw new Error('All of these days have passed. Keep the posts in the queue instead.');
+    if (dates && !pack.ownDays && new Date(plan[0]) < new Date()) throw new Error('The first post would be in the past. Pick a later day or time.');
     running = true; stop = false; res.innerHTML = '';
     const bar = $('progress', form), fields = $$('input, select, .chip, .seg button', box);
     fields.forEach((el) => { el.disabled = true; });
