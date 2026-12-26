@@ -7,7 +7,7 @@
   const stage = document.getElementById('stage');
   const PAPER = ['#FFE15A', '#FFB8CB', '#F7F9FC', '#BFE5C4', '#F7B733'];
   const TEAR = 0.42;
-  let anims = [], events = [], rnd = Math.random, still = true;
+  let anims = [], events = [], rnd = Math.random, still = true, quiet = 0;
 
   // ---------- small helpers
   const el = (tag, cls = '', html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
@@ -19,16 +19,19 @@
   const ease = { out: (p) => 1 - (1 - p) ** 3, in: (p) => p ** 2.4, lin: (p) => p, back: (p) => 1 + 2.4 * (p - 1) ** 3 + 1.4 * (p - 1) ** 2 };
 
   /** fn(eased progress) from second t for d seconds. d = 0 switches it on. */
-  const at = (t, d, fn, e = 'out') => anims.push({ t, d, fn, e: ease[e], last: null });
-  const sound = (t, k) => { if (!still && t > 0) events.push({ t: Math.round(t * 1000) / 1000, k }); };
+  const at = (t, d, fn, e = 'out') => anims.push({ t, d, fn, e: ease[e], last: null, on: leaf, pen: inking });
+  let leaf = 0, inking = false; // which page is being built, and whether it's the red pen that's moving
+  const ink = (fn) => { inking = true; fn(); inking = false; };
+  const sound = (t, k) => { if (!still && t > 0 && t >= quiet) events.push({ t: Math.round(t * 1000) / 1000, k }); };
   const show = (e, t) => at(t, 0, (p) => { e.style.visibility = p ? 'visible' : 'hidden'; });
   const pop = (e, t, from = 0.86, k = 'tap') => { show(e, t); sound(t, k); if (t > 0) at(t, 0.2, (p) => { e.style.transform = `scale(${from + (1 - from) * p})`; }, 'back'); };
-  const write = (e, t, d = 0.34) => { if (t <= 0) return; show(e, t); sound(t, 'write'); at(t, d, (p) => { e.style.clipPath = p >= 1 ? 'none' : `inset(-20% ${100 - 100 * p}% -30% -5%)`; }, 'lin'); };
+  const write = (e, t, d = 0.34) => { if (t <= 0) return; ink(() => writing(e, t, d)); };
+  const writing = (e, t, d) => { show(e, t); sound(t, 'write'); at(t, d, (p) => { e.style.clipPath = p >= 1 ? 'none' : `inset(-20% ${100 - 100 * p}% -30% -5%)`; }, 'lin'); };
   const draw = (path, t, d = 0.26) => {
     if (t <= 0) return;
     const len = Math.ceil(path.getTotalLength()) + 2;
     path.style.strokeDasharray = `${len} ${len}`;
-    at(t, d, (p) => { path.style.strokeDashoffset = String(len * (1 - p)); path.style.visibility = p > 0 ? 'visible' : 'hidden'; }, 'out');
+    ink(() => at(t, d, (p) => { path.style.strokeDashoffset = String(len * (1 - p)); path.style.visibility = p > 0 ? 'visible' : 'hidden'; }, 'out'));
   };
 
   // ---------- red pen
@@ -238,6 +241,7 @@
   // ---------- one page
   function page(spec, sc, i) {
     const sheet = el('section', 'sheet');
+    quiet = i ? sc.start - 0.01 : 0; // a page still covered by another makes no sound
     sheet.dataset.type = sc.type;
     const paper = (j) => PAPER[(spec.no - 1 + (spec.papers ? spec.papers[j] : j)) % PAPER.length], wide = spec.W > spec.H;
     sheet.style.setProperty('--paper', paper(i));
@@ -292,7 +296,7 @@
     if (wide && !wordy && h && b.isConnected && (spec.thumb || !['sheet', 'week'].includes(sc.type))) c.classList.add('two'); // heading beside the page, not above it
     if (!still && !wide && !wordy && sc.words?.length) captions(sheet, sc);
     if (!still && wide && sc.words?.length) subtitles(sheet, sc, wordy ? h : null);
-    fit(spec, sheet, c, sc);
+    if (sc.pic?.close) closeup(spec, sheet, c, sc); else if (sc.pic && !wide) stand(spec, sheet, c, sc, paper(i + 1)); else if (sc.pic) poster(spec, sheet, c, sc, paper(i + 1)); else fit(spec, sheet, c, sc);
     inkMarks(sheet);
     if (!still) {
       show(sheet, i === 0 ? -1 : sc.start);
@@ -373,9 +377,166 @@
     return best[g.length]?.[1] || [g];
   }
 
+  // ---------- a picture on the page
+  /**
+   * A cut-out object under the words, standing on the next sheet of the pad, with a note in red pen beside it.
+   * Words and picture share the page: the words shrink, never past what a phone can show, until the picture is
+   * large. It may reach up beside a short last line. Nothing is placed by hand: the picture's own map says
+   * where it's empty, so it can't cover a word and the note can't cover the picture.
+   */
+  function stand(spec, sheet, c, sc, under) {
+    const tall = spec.H > 1500, wordy = sc.type === 'say' || sc.type === 'cta', P = sc.pic, n = P.map.length, top = c.offsetTop, left = c.offsetLeft;
+    const floor = tall ? (sheet.querySelector('.cap') ? 1268 : 1600) : spec.H - sheet.querySelector('.stack').offsetHeight - 46;
+    const page = sheet.getBoundingClientRect(), box = (r, m = 0) => ({ l: r.left - page.left - m, t: r.top - page.top - m, r: r.right - page.left + m, b: r.bottom - page.top + m });
+    const hit = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+    const heads = () => [...c.querySelectorAll('h1 .w')].map((e) => box(e.getBoundingClientRect(), 24)), whole = () => [...heads(), ...[...c.querySelectorAll('.body>*,.stamp')].map((e) => box(e.getBoundingClientRect(), 30))];
+    /** The lines of writing alone: something can stand in front of the empty part of a form or a list. */
+    const lines = () => { const out = heads(), walk = document.createTreeWalker(c.querySelector('.body'), NodeFilter.SHOW_TEXT); for (let t; (t = walk.nextNode());) if (t.data.trim()) { const r = document.createRange(); r.selectNodeContents(t); for (const q of r.getClientRects()) if (q.width > 2) out.push(box(q, 26)); } return out; };
+    const open = ['form', 'list', 'note'].includes(sc.type), words = open ? lines : whole;
+    const cells = []; for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) if (P.map[j][k] === '#') cells.push([k, j]);
+    const inked = (q, m = 0) => cells.map(([k, j]) => ({ l: q.x + (k / n) * q.w - m, t: q.y + (j / n) * q.h - m, r: q.x + ((k + 1) / n) * q.w + m, b: q.y + ((j + 1) / n) * q.h + m }));
+    const size = (q) => Math.sqrt(q.w * q.h) * (cells.length / n / n) ** 0.25, scale = () => Number(sheet.dataset.k);
+    const put = (z, side) => { const w = P.w * z, h = P.h * z, edge = Math.max(45, Math.min(110, (spec.W - w) / 2)); return { w, h, side, x: side < 0 ? edge : side > 0 ? spec.W - edge - w : (spec.W - w) / 2, y: floor - h }; };
+    const clear = (q, texts) => q.y > top - 40 && !inked(q).some((a) => texts.some((b) => hit(a, b)));
+    /** The largest it can be with its foot on the floor, on this side of the page, without touching a word. */
+    const largest = (texts, side) => {
+      let best = null, lo = 0.2, hi = 1; const most = Math.min((spec.W - 90) / P.w, (tall ? 1180 : 1000) / P.h);
+      for (let i = 0; i < 8; i++) { const z = i ? (lo + hi) / 2 : hi, q = put(z * most, side); if (!clear(q, texts)) hi = z; else { best = q; lo = z; if (!i) break; } }
+      return best;
+    };
+    const lean = P.side ?? (open || rnd() < 0.72 ? 1 : -1), goal = wordy ? (tall ? 640 : 520) : open ? 470 : 400, least = wordy ? (tall ? 1 : 0.88) : open && sc.type !== 'list' ? 1 : 0.86;
+    /** Words on top, as large as they'd like to be, then a step smaller at a time until the picture has its share. */
+    const above = () => {
+      let spot = null, room = floor - top - (tall ? 380 : open ? 150 : 300); c.style.width = '';
+      for (let i = 0; i < 14; i++) {
+        fit(spec, sheet, c, sc, room);
+        const texts = words(); let now = null;
+        for (const s of open ? [lean] : [lean, 0, -lean]) { const q = largest(texts, s); if (q && (!now || size(q) > size(now) * 1.06)) now = q; }
+        if (now) spot = now;
+        if ((now && size(now) >= goal) || scale() <= least) break;
+        room = Math.min(room, c.offsetHeight) * 0.93;
+      }
+      return spot;
+    };
+    /** Something narrow stands on the right, nearly as high as the page, with the words in a column beside it. */
+    const beside = (share) => {
+      const h = Math.min(floor - top - 10, tall ? 1180 : 1000) * share, w = (h * P.w) / P.h, column = spec.W - 52 - w - 34 - left;
+      if (column < 400) return null;
+      c.style.width = `${column}px`; fit(spec, sheet, c, sc, floor - top - (P.note ? 200 : 60));
+      const q = { w, h, side: 1, x: spec.W - 52 - w, y: floor - h };
+      if (new Set([...c.querySelectorAll('h1 .w')].map((e) => Math.round(e.getBoundingClientRect().top / 12))).size > 6) return null; // a column of single words is slow to read
+      return clear(q, words().map((r) => ({ ...r, r: r.r - 14 }))) ? q : null;
+    };
+    const ways = [above, ...(wordy && P.w / P.h < 0.85 ? [1, 0.88, 0.76, 0.66].map((z) => () => beside(z)) : [])];
+    const worth = (q) => (q ? Math.min(1.3, size(q) / goal) * Math.min(1, scale() / (tall ? 1.25 : 1.12)) ** 0.9 : 0);
+    let way = ways[0], most = 0;
+    for (const w of ways) { const v = worth(w()); if (v > most * (w === above ? 1 : 1.16)) { most = v; way = w; } }
+    let spot = way();
+    if (!spot) throw new Error(`No room for the picture on #${spec.no}`);
+
+    // the note goes in the emptiest place; a picture that leaves none gives up a little of its size
+    const texts = words(), all = whole(); let note = null, q = spot;
+    if (P.note) for (let z = 1; z > 0.72 && !note; z -= 0.07) { q = { ...put((spot.w / P.w) * z, spot.side), side: spot.side }; if (z === 1 || way !== above) q = { ...q, x: spot.side > 0 ? spot.x + spot.w - q.w : spot.side < 0 ? spot.x : q.x }; if (clear(q, texts)) note = room4note(spec, sheet, sc, q, all, inked(q), floor, hit) || (open && z < 0.8 ? room4note(spec, sheet, sc, q, texts, inked(q), floor, hit) : null); }
+    if (P.note && !note) { q = spot; note = room4note(spec, sheet, sc, q, all, inked(q), floor, hit, true); }
+    if (note) spot = q; else if (P.note) sheet.dataset.nonote = '1';
+    sheet.dataset.pic = String(Math.round(size(spot)));
+
+    const shelf = el('div', 'shelf'); shelf.style.setProperty('--c', under); shelf.style.top = `${floor - Math.min(150, spot.h * 0.2)}px`;
+    const pic = el('div', 'pic'), img = el('img'); img.src = P.src; pic.append(img);
+    Object.assign(pic.style, { left: `${spot.x}px`, top: `${spot.y}px`, width: `${spot.w}px`, height: `${spot.h}px` });
+    sheet.querySelector('.stack').before(shelf); sheet.append(pic);
+    if (!still) alive(pic, sc);
+    if (note) jot(spec, sheet, sc, note);
+  }
+
+  /** Close up, popping up from the bottom edge of a page that has only a few words on it. Of something tall and narrow, only the top half. */
+  function closeup(spec, sheet, c, sc) {
+    const P = sc.pic, foot = spec.H - sheet.querySelector('.stack').offsetHeight, top = c.offsetTop;
+    const tall = spec.H > 1500; fit(spec, sheet, c, sc, foot - top - (tall ? 700 : 520));
+    const room = foot - top - c.offsetHeight - (tall ? 70 : 50), part = Math.max(0.5, Math.min(0.72, (P.w / P.h) * 0.85)), z = Math.min(room / part / P.h, 1130 / P.w), w = P.w * z, h = P.h * z, seen = Math.min(0.92, room / h) * h;
+    const frame = el('div', 'frame'), turned = P.close % 2, pic = el('div', `pic near${turned ? ' turned' : ''}`), img = el('img'); img.src = P.src; pic.append(img); frame.append(pic);
+    frame.style.height = `${foot}px`;
+    Object.assign(pic.style, { left: `${(spec.W - w) * (w > spec.W ? 0.5 : turned ? 0.78 : 0.22)}px`, top: `${foot - seen}px`, width: `${w}px`, height: `${h}px` });
+    sheet.querySelector('.stack').before(frame); sheet.dataset.pic = String(Math.round(Math.sqrt(w * seen)));
+    if (still) return;
+    sound(sc.start + 0.24, 'pop');
+    at(sc.start + 0.17, 0.34, (p) => { pic.style.translate = `0 ${(1 - p) * (seen + 40)}px`; }, 'back');
+    sway(pic, sc.start + 0.55, sc.end, 0.8);
+  }
+
+  /** A thumbnail: the picture nearly fills the right half, the words fill what is left of the page above the shelf. */
+  function poster(spec, sheet, c, sc, under) {
+    const P = sc.pic, z = Math.min(930 / P.h, 900 / P.w), w = P.w * z, h = P.h * z, x = spec.W - 74 - w, y = spec.H - 46 - h, top = spec.H - 46 - Math.min(170, h * 0.2);
+    c.style.width = `${x - 96 - 40}px`; c.style.top = '96px';
+    fit(spec, sheet, c, sc, top - 96 - 44);
+    const shelf = el('div', 'shelf'); shelf.style.setProperty('--c', under); shelf.style.top = `${top}px`;
+    const pic = el('div', 'pic'), img = el('img'); img.src = P.src; pic.append(img);
+    Object.assign(pic.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+    sheet.querySelector('.stack').before(shelf); sheet.append(pic);
+  }
+
+  /** It hops, or lands on a later page, and then moves like stop-motion: a new pose six times a second. */
+  function alive(pic, sc) {
+    const from = sc.first ? 0 : sc.start;
+    sound(from + 0.03, 'pop');
+    if (sc.first) at(0.03, 0.3, (p) => { pic.style.scale = String(1 + 0.09 * Math.sin(Math.PI * p)); }, 'lin'); else at(from, 0.22, (p) => { pic.style.scale = String(1.1 - 0.1 * p); }, 'back');
+    sway(pic, from + 0.3, sc.end);
+  }
+  const POSES = [0, -1.1, 0.5, -0.4, 1, 0.1, -0.7, 0.8];
+  function sway(pic, from, end, k = 1) { for (let i = 0, t = from; t < end + TEAR; i++, t += 1 / 6) at(t, 0, (p) => { pic.style.transform = `rotate(${k * POSES[(i + (p ? 0 : POSES.length - 1)) % POSES.length]}deg)`; }); }
+
+  /** Where the note in red pen goes: close to the picture, on no word and no part of the picture. */
+  function room4note(spec, sheet, sc, spot, texts, solid, floor, hit, loose) {
+    const tall = spec.H > 1500, P = sc.pic, e = el('div', 'jot hand', nice(P.note).replace(/ \/ /g, '<br>')); sheet.append(e);
+    const mid = P.at ? { x: spot.x + P.at[0] * spot.w, y: spot.y + P.at[1] * spot.h } : null, cx = spot.x + spot.w / 2, cy = spot.y + spot.h * 0.42;
+    const near = (x, y) => { let b = null, d = Infinity; for (const q of solid) { const u = Math.max(q.l, Math.min(q.r, x)), v = Math.max(q.t, Math.min(q.b, y)), z = Math.hypot(u - x, v - y); if (z < d) { d = z; b = { x: u, y: v, d: z }; } } return b; };
+    let best = null;
+    for (const f of [1, 0.88, 0.78]) {
+      e.style.fontSize = `${(tall ? 118 : 104) * f}px`;
+      const w = e.offsetWidth, h = e.offsetHeight, low = Math.min(...texts.map((q) => q.t));
+      for (let y = low; y + h < floor + (tall ? 60 : 14); y += 16) for (let x = 60; x + w < spec.W - 56; x += 16) {
+        const r = { l: x, t: y, r: x + w, b: y + h }, air = { l: x - 18, t: y - 6, r: x + w + 18, b: y + h + 2 };
+        if (texts.some((q) => hit(q, r)) || solid.some((q) => hit(q, air))) continue;
+        const px = Math.max(r.l, Math.min(r.r, cx)), py = Math.max(r.t, Math.min(r.b, cy)), to = mid ? { ...mid, d: Math.hypot(mid.x - px, mid.y - py) } : near(px, py);
+        const way = arrow({ x, y, w, h, to }), bare = Boolean(way && way.dots.some(([u, v]) => texts.some((q) => u > q.l && u < q.r && v > q.t && v < q.b))); // no arrow across the words
+        if (bare && !loose) continue;
+        const cost = (bare ? 500 : 0) + (to.d < 40 ? 30 : Math.abs(to.d - 135)) + Math.max(0, to.d - 230) * 2 + Math.abs(y + h / 2 - (spot.y + spot.h * 0.3)) * 0.35;
+        if (!best || cost < best.cost) best = { cost, x, y, w, h, to, f, bare };
+      }
+      if (best) break;
+    }
+    e.remove(); return best;
+  }
+
+  /** The arrow leaves the side of the note that faces the picture, bows a little, and stops just short of it. */
+  function arrow(q) {
+    const bx = q.x + q.w / 2, by = q.y + q.h / 2, dx = q.to.x - bx, dy = q.to.y - by, z = Math.min(1, (q.w / 2 + 24) / Math.abs(dx || 1), (q.h / 2 + 10) / Math.abs(dy || 1));
+    const a = { x: bx + dx * z, y: by + dy * z }, len = Math.hypot(q.to.x - a.x, q.to.y - a.y);
+    if (len < 74) return null;
+    const u = { x: (q.to.x - a.x) / len, y: (q.to.y - a.y) / len }, b = { x: q.to.x - u.x * 14, y: q.to.y - u.y * 14 }, bow = (len - 14) * 0.2 * (u.x > 0 ? 1 : -1);
+    const m = { x: (a.x + b.x) / 2 + u.y * bow, y: (a.y + b.y) / 2 - u.x * bow }, dots = [];
+    for (let i = 1; i < 14; i++) { const t = i / 14, k = 1 - t; dots.push([k * k * a.x + 2 * k * t * m.x + t * t * b.x, k * k * a.y + 2 * k * t * m.y + t * t * b.y]); }
+    return { a, b, m, len, dots };
+  }
+
+  /** The note itself, with an arrow to the picture when it isn't right beside it. */
+  function jot(spec, sheet, sc, best) {
+    const tall = spec.H > 1500, e = el('div', 'jot hand', nice(sc.pic.note).replace(/ \/ /g, '<br>')); sheet.append(e);
+    const turn = -4 + jit(1.5), t0 = still ? -1 : sc.start + Math.min(1, (sc.end - sc.start) * 0.3);
+    Object.assign(e.style, { left: `${best.x}px`, top: `${best.y}px`, transform: `rotate(${turn}deg)`, fontSize: `${(tall ? 118 : 104) * best.f}px` });
+    write(e, t0, 0.45);
+    const way = best.bare ? null : arrow(best); if (!way) return;
+    const { a, b, m, len } = way, ang = Math.atan2(b.y - m.y, b.x - m.x), wing = Math.min(38, len * 0.42);
+    const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'pen'); svg.setAttribute('width', spec.W); svg.setAttribute('height', spec.H); sheet.append(svg);
+    [`M${a.x} ${a.y} Q${m.x} ${m.y} ${b.x} ${b.y}`, `M${b.x - Math.cos(ang - 0.55) * wing} ${b.y - Math.sin(ang - 0.55) * wing} L${b.x} ${b.y} L${b.x - Math.cos(ang + 0.55) * wing} ${b.y - Math.sin(ang + 0.55) * wing}`].forEach((d, i) => {
+      const l = document.createElementNS(NS, 'path'); l.setAttribute('d', d); l.setAttribute('stroke-width', '10'); svg.append(l);
+      draw(l, t0 > 0 ? t0 + 0.5 + i * 0.2 : -1, i ? 0.14 : 0.2); if (!i) sound(t0 + 0.5, 'pen');
+    });
+  }
+
   /** Make the page fill its space without spilling: one scale for everything on it. */
-  function fit(spec, sheet, c, sc) {
-    const tall = spec.H > 1500, wide = spec.W > spec.H, wordyPage = sc.type === 'say' || sc.type === 'cta', room = (tall ? (sheet.querySelector('.cap') ? 1290 : 1450) : wide && sheet.querySelector('.cap') ? (wordyPage ? 900 : 910) : spec.H - 56 - sheet.querySelector('.stack').offsetHeight) - c.offsetTop - (sheet.dataset.stamp ? (spec.thumb ? 120 : 60) : 0);
+  function fit(spec, sheet, c, sc, given) {
+    const tall = spec.H > 1500, wide = spec.W > spec.H, wordyPage = sc.type === 'say' || sc.type === 'cta', room = given ?? (tall ? (sheet.querySelector('.cap') ? 1290 : 1450) : wide && sheet.querySelector('.cap') ? (wordyPage ? 900 : 910) : spec.H - 56 - sheet.querySelector('.stack').offsetHeight) - c.offsetTop - (sheet.dataset.stamp ? (spec.thumb ? 120 : 60) : 0);
     // A picture that stands alone may go larger than a page of a set.
     let scaled = c, big = ({ say: tall ? 2.05 : wide ? 2.4 : 1.75, cta: tall ? 2.05 : 1.75, sign: 1.75, big: 1.35, chat: wide ? 1.6 : 1.28, prompt: wide ? 1.5 : 1.28, search: wide ? 1.8 : 1.28, sheet: 1.55, phone: 1.55, note: 1.6, bars: 1.55, form: 1.5, list: 1.45, receipt: 1.42, times: 1.42, tags: 1.4, steps: 1.36 }[sc.type] ?? 1.28) * (wide ? 1.12 : spec.pages === 1 && !tall ? 1.3 : 1);
     const br = c.querySelector('.br'), figs = br ? [...br.querySelectorAll('strong')] : [];
@@ -392,7 +553,7 @@
     let hi = big;
     const settle = () => { let lo = 0.4; hi = big; if (over(hi)) { for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2; if (over(m)) hi = m; else lo = m; } over(lo); hi = lo; } };
     if (sc.type === 'note') c.classList.add('oneline'); // handwriting keeps the line breaks it was written with
-    if (spec.thumb) { // a thumbnail is seen an inch wide: picture and words each go as large as their half allows
+    if (spec.thumb && !sc.pic) { // a thumbnail is seen an inch wide: picture and words each go as large as their half allows
       const h = c.querySelector('h1'); h.style.fontSize = '0'; scaled = c.querySelector('.body'); big = { receipt: 1.8, phone: 2 }[sc.type] ?? 3; settle(); h.style.fontSize = ''; scaled = c; big = 2.4;
     }
     settle();
@@ -404,7 +565,7 @@
     // A short page breathes under its heading instead of leaving all the space at the foot.
     const spare = room - c.offsetHeight, body = c.querySelector('.body');
     if (wide) c.style.top = `${c.offsetTop + Math.max(0, spare * 0.44)}px`;
-    else if (body && c.querySelector('h1') && spare > 60) body.style.marginTop = `${parseFloat(getComputedStyle(body).marginTop) + (spec.pages === 1 && !tall ? Math.min(240, spare * 0.42) : Math.min(90, spare * 0.3))}px`;
+    else if (!given && body && c.querySelector('h1') && spare > 60) body.style.marginTop = `${parseFloat(getComputedStyle(body).marginTop) + (spec.pages === 1 && !tall ? Math.min(240, spare * 0.42) : Math.min(90, spare * 0.3))}px`;
     // Anything past the edge of its column (a slightly turned receipt is allowed its corners).
     const edge = c.getBoundingClientRect(), foot = edge.top + room + 34;
     let spill = 0;
@@ -424,11 +585,15 @@
       stage.style.width = `${spec.W}px`; stage.style.height = `${spec.H}px`;
       await document.fonts.load('800 90px Archivo'); await document.fonts.load('90px Pen'); await document.fonts.ready;
       const from = spec.offset || 0;
-      const sheets = spec.scenes.map((sc, i) => { sc.first = i + from === 0; return page(spec, sc, i + from); });
+      await Promise.all(spec.scenes.filter((sc) => sc.pic).map((sc) => { const im = new Image(); im.src = sc.pic.src; return im.decode(); }));
+      const sheets = spec.scenes.map((sc, i) => { leaf = i; sc.first = i + from === 0; return page(spec, sc, i + from); });
       window.studio.seek(still ? 1e6 : 0);
-      return sheets.map((s, i) => ({ type: spec.scenes[i].type, k: Number(s.dataset.k), fill: Number(s.dataset.fill), spill: Number(s.dataset.spill) }));
+      await Promise.all([...stage.querySelectorAll('img')].map((im) => im.decode()));
+      return sheets.map((s, i) => ({ type: spec.scenes[i].type, k: Number(s.dataset.k), fill: Number(s.dataset.fill), spill: Number(s.dataset.spill), ...(s.dataset.pic && { pic: Number(s.dataset.pic), nonote: !!s.dataset.nonote }) }));
     },
     seek(t) { for (const a of anims) { const raw = a.d ? Math.max(0, Math.min(1, (t - a.t) / a.d)) : t >= a.t ? 1 : 0; if (raw !== a.last) { a.last = raw; a.fn(raw === 0 || raw === 1 ? raw : a.e(raw)); } } },
+    /** The first frame is the picture most networks show before the video plays, so on that one everything in red pen is there already. */
+    poster() { window.studio.seek(0); for (const a of anims) if (a.pen && a.on === 0) { a.fn(1); a.last = null; } },
     events: () => events.slice().sort((a, b) => a.t - b.t),
     /** Which frames differ from the one before: the only ones worth capturing. */
     plan(fps, frames) {

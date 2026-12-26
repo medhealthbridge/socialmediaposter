@@ -11,6 +11,7 @@ import { parse } from './lib/parse.mjs';
 import { launch, studio, stills, SLIDE, TALL, here } from './lib/browser.mjs';
 import { timeline, voiceJobs, VOICE, FPS } from './lib/timeline.mjs';
 import { sig } from './lib/sig.mjs';
+import { dress, pages } from './lib/pictures.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(`--${name}`); if (i < 0) return dflt; const v = args[i + 1]; args.splice(i, v === undefined || v.startsWith('--') ? 1 : 2); return v === undefined || v.startsWith('--') ? true : v; };
@@ -18,7 +19,7 @@ const out = opt('out', './out'), only = String(opt('only', '')).split(',').filte
 const HOME = process.env.STUDIO_HOME || '/opt/studio', PY = `${HOME}/tts/bin/python`, CACHE = `${HOME}/voice-cache`, BEDS = `${HOME}/beds`;
 const BED = { replies: 'corner-radio', bookings: 'side-street', money: 'slow-tuesday', found: 'opening-time', regulars: 'back-room', running: 'order-pad', ai: 'sweeping-up', owner: 'last-customer' };
 
-const all = args.flatMap((f) => parse(readFileSync(f, 'utf8'), f)).flatMap((w) => w.posts);
+const all = args.flatMap((f) => dress(parse(readFileSync(f, 'utf8'), f).flatMap((w) => w.posts), f));
 const posts = all.filter((p) => (!only.length || only.includes(String(p.no))));
 const dir = (p) => `${out}/${String(p.no).padStart(4, '0')}`;
 const was = (p) => { try { return JSON.parse(readFileSync(`${dir(p)}/done`, 'utf8')).sig; } catch { return null; } };
@@ -50,11 +51,11 @@ async function video(st, p) {
   try {
     const tl = timeline(p, CACHE), frames = Math.ceil(tl.duration * FPS);
     const info = await st.load({ no: p.no, handle, pages: tl.scenes.length, duration: tl.duration, scenes: tl.scenes });
-    const events = await st.events(), plan = await st.plan(FPS, frames);
+    const events = await st.events(), plan = [0, 1, ...(await st.plan(FPS, frames)).filter((f) => f > 1)]; // frame 0 is the finished cover, frame 1 is where it starts to move
     const level = mix({ out: `${tmp}/a.wav`, duration: frames / FPS, bed: BED[p.pillar] || 'corner-radio', voice: tl.voice, events });
     let list = 'ffconcat version 1.0\n';
     for (const [i, f] of plan.entries()) {
-      await st.seek(f / FPS);
+      await (f ? st.seek(f / FPS) : st.poster());
       writeFileSync(`${tmp}/${f}.jpg`, await st.shoot(94));
       list += `file ${f}.jpg\nduration ${(((plan[i + 1] ?? frames) - f) / FPS).toFixed(6)}\n`;
     }
@@ -81,10 +82,10 @@ await Promise.all(Array.from({ length: Math.min(workers, todo.length) }, async (
     let info;
     if (p.format === 'video') {
       // A tall cover for the thumbnail, and the same page at slide size for places that take no video.
-      const first = { ...p, scenes: p.scenes.slice(0, 1) }, c = await stills(tall, first, handle), q = await stills(slide, first, handle);
+      const first = { ...p, scenes: pages(p).slice(0, 1) }, c = await stills(tall, first, handle), q = await stills(slide, first, handle);
       writeFileSync(`${d}/cover.jpg`, c.images[0]); writeFileSync(`${d}/picture.jpg`, q.images[0]); info = [...c.info, ...q.info];
     } else {
-      const all = await stills(slide, p, handle); info = all.info;
+      const all = await stills(slide, { ...p, scenes: pages(p) }, handle); info = all.info;
       all.images.forEach((im, i) => writeFileSync(`${d}/${i + 1}.jpg`, im));
     }
     let r = { k: info.map((x) => x.k), spill: Math.max(...info.map((x) => x.spill)) };

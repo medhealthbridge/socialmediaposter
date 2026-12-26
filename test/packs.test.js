@@ -103,6 +103,8 @@ test('every network gets files and words it can take, and nothing over its limit
   assert.equal(of(video, 'instagram').aiLabel, true, 'a computer voice is labelled');
   assert.deepEqual(of(video, 'bluesky').files, ['001-mon-price-picture.jpg']);
   assert.equal(of(video, 'bluesky').aiLabel, false, 'a drawn picture is not');
+  const made = (await openPack(zip(files(POSTS.map((p) => ({ ...p, ai: { pictures: true } })))))).posts.map((p) => planPost(pack, p, accounts, providers, lengthOf));
+  for (const plan of made) for (const item of plan.items) assert.equal(item.aiLabel, item.files.length > 0, 'photos made with AI are labelled wherever they go');
   assert.match(words(of(video, 'youtube'), 'youtube'), /For YouTube/);
   assert.match(words(of(video, 'x'), 'x'), /Short\.$/, 'the long caption does not fit on X');
   assert.match(words(of(video, 'instagram'), 'instagram'), /#smallbusiness$/);

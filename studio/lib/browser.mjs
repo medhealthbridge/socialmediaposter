@@ -20,6 +20,7 @@ export async function studio(browser, size) {
     plan: (fps, frames) => page.evaluate(([a, b]) => window.studio.plan(a, b), [fps, frames]),
     events: () => page.evaluate(() => window.studio.events()),
     seek: (t) => page.evaluate((x) => window.studio.seek(x), t),
+    poster: () => page.evaluate(() => window.studio.poster()),
     async shoot(quality = 92) {
       const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality, optimizeForSpeed: true, clip: { x: 0, y: 0, width: size.W, height: size.H, scale: 1 } });
       return Buffer.from(data, 'base64');

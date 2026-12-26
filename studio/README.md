@@ -65,6 +65,30 @@ node pack.mjs year-1/teasers.txt --out out --to packs/teasers.zip --name "Teaser
 | `text`, `card` | one JPEG | 1080×1350 |
 | long videos | an MP4, a thumbnail, captions and the texts | 1920×1080, 30 fps |
 
+## A picture on every cover
+
+Each post can have an object standing under its headline, cut out of its background, with a short note beside it in red pen. The object is on the first page and again on the last, and a page in between that has only a few words on it gets a close-up. A video that opens with a chat or a list gets a cover of its own in front, and the first frame of every video is that finished cover, because it's the frame most networks show before the video plays.
+
+Put a `pictures.txt` next to your posts, one line for each post number:
+
+```
+1 | still waiting | A skeleton covered in cobwebs sitting on a stool, looking at a phone
+2 | shh | A phone asleep in a tiny wooden bed | The reply *nobody sent*
+3 | help! | =L1 | One chat, *one lost booking*
+```
+
+In order: the number, the note, what the picture shows (the image generator gets these words, and so do people using a screen reader), and words for the cover when the post opens with a chat or a list. `=L1` borrows the object of line L1.
+
+```sh
+node pictures/sheets.mjs year-1/pictures.txt plan.json   # six objects to a sheet, as requests for an image generator
+python3 -I pictures/cut.py sheet.png 3 2 year-1/pictures 0001 0002 0003 0004 0005 0006   # cut a finished sheet into its objects
+node sheet.mjs year-1/pack-01.txt look                   # see them on their pages
+```
+
+The pages place everything themselves: the words shrink a little until the picture is large, and neither the picture nor the note ever covers a word. `measure.mjs` checks that. A post without a line in the file looks as it did before.
+
+For a long video, use its number with an L in front (`L1`): the object goes on its thumbnail. `node long/render.mjs year-1/long-01-03.txt --thumbs` draws only the thumbnails.
+
 ## Longer videos for YouTube
 
 `long/` makes widescreen videos of five to eight minutes in the same design. The script format is at the top of `long/parse.mjs`, and `test/long.txt` is a short sample.
@@ -96,7 +120,7 @@ node brand/build.mjs --name "Your Page" --word page --line "What it's about, in 
 
 ## Before you post
 
-- **The voice is made by a computer.** Instagram, Facebook, Threads and TikTok want a label for that. The app adds it to videos from a pack. If you post by hand, switch it on yourself.
+- **The voice is made by a computer, and so are the pictures if you used an image generator.** Instagram, Facebook, Threads and TikTok want a label for that, and Instagram and Facebook stop recommending realistic AI posts without one. The app adds it to every post from a pack that needs it. If you post by hand, switch it on yourself.
 - YouTube is likelier to pay for videos with a real voice. Every pack has the scripts in `000-video-scripts.txt`.
 
 ## Where the parts come from

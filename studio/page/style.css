@@ -182,3 +182,11 @@ tr.hot td{color:var(--red);font-weight:750}
 /* rubber stamp */
 .stamp{position:absolute;color:var(--red);border:11px solid var(--red);border-radius:20px;font-weight:850;font-stretch:80%;font-size:calc(118px*var(--k));line-height:1;padding:.12em .26em .14em;filter:url(#inkpad);z-index:4;white-space:nowrap;letter-spacing:.005em}
 .sm{font-size:calc(58px*var(--k));font-weight:560;font-stretch:94%;line-height:1.16;margin-top:.7em}
+
+/* a cut-out picture, standing on the next sheet of the pad */
+.shelf{position:absolute;left:0;right:0;bottom:0;background:var(--c)}
+.pic{position:absolute;transform-origin:50% 92%;z-index:2}
+.frame{position:absolute;left:0;right:0;top:0;overflow:hidden}
+.near{transform-origin:50% 100%}.turned img{transform:scaleX(-1)}
+.pic img{display:block;width:100%;height:100%;filter:drop-shadow(20px 12px 0 rgba(28,47,176,.24))}
+.jot{position:absolute;color:var(--red);-webkit-text-stroke:2.5px var(--red);line-height:.86;text-align:center;white-space:nowrap;z-index:4;transform-origin:50% 50%}

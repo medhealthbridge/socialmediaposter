@@ -2,7 +2,7 @@
  * Turns the long scripts into widescreen videos, with everything YouTube asks for beside them.
  *   node long/render.mjs <long-*.txt ...> --out out/long [--only 1,4] [--workers 3] [--cards]
  * Each video gets: video.mp4, thumbnail.jpg, captions.srt, youtube.txt, script.txt and cards/ (every page as a picture).
- *   --cards  only the pictures and texts, no video       --voice  only the narration
+ *   --cards  only the pictures and texts, no video       --voice  only the narration       --thumbs  only the thumbnails
  *   --mine <recording>  your own voice: read script.txt aloud in one go, then name the file, with --only for which video it is
  */
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, renameSync, statSync } from 'node:fs';
@@ -11,6 +11,7 @@ import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { launch, studio, WIDE, here } from '../lib/browser.mjs';
+import { dress } from '../lib/pictures.mjs';
 import { FPS } from '../lib/timeline.mjs';
 import { parseLong } from './parse.mjs';
 import { VOICE, PAUSE, TAG, key, pages, sign } from './plan.mjs';
@@ -20,7 +21,7 @@ import { youtube, script, srt, clock, facts } from './texts.mjs';
 const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(`--${name}`); if (i < 0) return dflt; const v = args[i + 1], flag = v === undefined || v.startsWith('--'); args.splice(i, flag ? 1 : 2); return flag ? true : v; };
 let mine = opt('mine', '');
-const out = opt('out', mine ? 'out/mine' : 'out/long'), only = String(opt('only', '')).split(',').filter(Boolean), workers = Number(opt('workers', 3)), cardsOnly = opt('cards', false), force = opt('force', false), voiceOnly = opt('voice', false), speakers = Number(opt('speakers', 3));
+const out = opt('out', mine ? 'out/mine' : 'out/long'), only = String(opt('only', '')).split(',').filter(Boolean), workers = Number(opt('workers', 3)), cardsOnly = opt('cards', false), force = opt('force', false), thumbsOnly = opt('thumbs', false), voiceOnly = opt('voice', false), speakers = Number(opt('speakers', 3));
 const LONG = (f) => fileURLToPath(new URL(f, import.meta.url));
 const HOME = process.env.STUDIO_HOME || '/opt/studio', PY = `${HOME}/tts/bin/python`, CACHE = `${HOME}/voice-cache`, BEDS = `${HOME}/beds`;
 const TUNES = ['corner-radio', 'side-street', 'slow-tuesday', 'opening-time', 'back-room', 'order-pad', 'sweeping-up', 'last-customer'];
@@ -55,7 +56,7 @@ if (mine) {
   catch (e) { console.error(e.message.trim().split('\n').at(-1)); process.exit(1); }
   mine = folder;
 }
-if (!mine && !cardsOnly) {
+if (!mine && !cardsOnly && !thumbsOnly) {
   const jobs = [...new Map(videos.flatMap(pages).map((s) => [key(s.voice), { key: key(s.voice), segments: s.voice }])).values()].filter((j) => !existsSync(`${CACHE}/${j.key}.json`));
   if (jobs.length) {
     const t0 = Date.now(), share = Array.from({ length: speakers }, (_, k) => jobs.filter((_, i) => i % speakers === k)).filter((x) => x.length);
@@ -67,7 +68,7 @@ if (!mine && !cardsOnly) {
   if (cuts.trim()) console.log(`pauses: ${cuts.trim()}`);
   if (voiceOnly) process.exit(0);
 }
-const mixer = cardsOnly ? null : spawn(PY, [here('../sound.py'), BEDS], { stdio: ['pipe', 'pipe', 'inherit'] });
+const mixer = cardsOnly || thumbsOnly ? null : spawn(PY, [here('../sound.py'), BEDS], { stdio: ['pipe', 'pipe', 'inherit'] });
 const answers = mixer && createInterface({ input: mixer.stdout })[Symbol.asyncIterator]();
 let queue = Promise.resolve();
 const mix = (job) => (queue = queue.then(async () => { mixer.stdin.write(`${JSON.stringify(job)}\n`); return JSON.parse((await answers.next()).value); }));
@@ -97,18 +98,25 @@ async function film(st, v, tl) {
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
+/** The words beside the object of line L1, L2... in pictures.txt, or beside the page the script names. */
+async function thumbnail(st, v) {
+  const [{ pic }] = dress([{ no: `L${v.no}` }], args[0]);
+  await st.load({ no: v.no, thumb: v.thumb, pages: 1, scenes: [pic ? { type: 'say', heading: '', rows: [], stamp: '', pic } : structuredClone(v.art)] });
+  writeFileSync(`${dir(v)}/thumbnail.jpg`, await st.shoot(92));
+}
+
 const b = await launch(), t0 = Date.now(); let at = 0, wrong = 0;
 await Promise.all(Array.from({ length: Math.min(workers, videos.length) }, async () => {
   const st = await studio(b, WIDE);
   while (at < videos.length) {
     const v = videos[at++], d = dir(v), list = pages(v), was = (() => { try { return JSON.parse(readFileSync(`${d}/done`, 'utf8')); } catch { return {}; } })();
     mkdirSync(`${d}/cards`, { recursive: true });
+    if (thumbsOnly) { await thumbnail(st, v); continue; }
     const tl = cardsOnly && !list.every((s) => existsSync(`${CACHE}/${key(s.voice)}${TAG}.json`)) ? null : timeline(v);
     if (tl) { writeFileSync(`${d}/youtube.txt`, youtube(v, tl)); writeFileSync(`${d}/captions.srt`, srt(tl)); writeFileSync(`${d}/facts.json`, JSON.stringify(facts(v, tl))); }
     writeFileSync(`${d}/script.txt`, script(v, tl));
     if (!force && !cardsOnly && was.sig === sign(v, mine) && existsSync(`${d}/video.mp4`)) { console.log(`#${v.no} already done`); continue; }
-    await st.load({ no: v.no, thumb: v.thumb, pages: 1, scenes: [structuredClone(v.art)] });
-    writeFileSync(`${d}/thumbnail.jpg`, await st.shoot(92));
+    await thumbnail(st, v);
     const low = [];
     for (const [i, sc] of list.entries()) {
       const [r] = await st.load({ no: v.no, label: String(v.no), offset: i, pages: list.length, scenes: [structuredClone(sc)] });

@@ -244,7 +244,7 @@ export async function render(root, params) {
   function renderAiNote() {
     const types = [...new Set(selected().map((a) => a.type))];
     const shows = new Intl.ListFormat('en').format(types.filter((t) => state.providers[t].aiLabel === 'auto').map(netLabel));
-    $('#aiNote', root).textContent = !s.aiLabel ? 'Switch this on if a computer drew, filmed or voiced it. Instagram, Facebook, Threads, TikTok and X ask for it.'
+    $('#aiNote', root).textContent = !s.aiLabel ? 'Switch this on if a computer drew, filmed or voiced it. Instagram, Facebook, Threads, TikTok and X ask for it, and Instagram and Facebook stop recommending realistic AI posts that leave it off.'
       : !types.length ? 'The networks that have a label for this will get it.'
       : (shows ? `${shows} will get the label.` : 'None of the accounts you picked has a label for this.')
         + (types.includes('facebook') && s.media.some((m) => m.mime.startsWith('video/')) ? ' Facebook takes a labelled video as a reel, so it has to be upright and 3 to 90 seconds long.' : '');

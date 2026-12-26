@@ -122,7 +122,7 @@ function contentPack(box, dialog, after) {
     res.innerHTML = ''; form.hidden = true;
     if (!file) return;
     try { pack = await openPack(file); } catch (err) { res.innerHTML = `<div class="callout bad">${icon('alert')}<div>${esc(err.message)}</div></div>`; return; }
-    const count = (f) => pack.posts.filter(f).length, videos = count((p) => p.narrated), many = count((p) => p.media.length > 1);
+    const count = (f) => pack.posts.filter(f).length, videos = count((p) => p.narrated), many = count((p) => p.media.length > 1), drawn = count((p) => p.aiPictures);
     const weeks = [...new Set(pack.posts.map((p) => p.week))].filter(Boolean);
     const next = new Date(); next.setDate(next.getDate() + ((8 - next.getDay()) % 7 || 7));
     form.innerHTML = `<div><b>${esc(pack.name)}</b><div class="muted small">${plural(pack.posts.length, 'post')}: ${[videos && plural(videos, 'video'), many && plural(many, 'carousel'), pack.posts.length - videos - many && plural(pack.posts.length - videos - many, 'picture')].filter(Boolean).join(', ')}</div></div>
@@ -132,7 +132,7 @@ function contentPack(box, dialog, after) {
         <span class="muted small" id="packNone"></span></div>
       <div class="col" id="packWhen" style="gap:8px"><div class="seg" style="justify-self:start"><button type="button" class="on" data-w="queue">${icon('queue')} Keep in the queue</button><button type="button" data-w="dates">${icon('clock')} ${pack.ownDays ? 'On their own days' : 'One a day'}</button></div>
         <div id="packDates" class="col" style="gap:6px"><div class="row" style="align-items:end"><label class="field"${pack.ownDays ? ' hidden' : ''}>First post<input type="date" id="packDay" value="${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}"></label><label class="field">Time<input type="time" id="packTime" value="09:00"></label><span class="muted small" style="padding-bottom:9px">${esc(state.user.tz)}</span></div><p class="small" id="packSpan"></p></div></div>
-      ${videos ? `<label class="check small"><span class="switch"><input type="checkbox" id="packAi" checked><span></span></span> The voice in the videos is made by a computer: add the AI label</label>` : ''}
+      ${videos || drawn ? `<label class="check small"><span class="switch"><input type="checkbox" id="packAi" checked><span></span></span> ${!drawn ? 'The voice in the videos is made by a computer' : videos ? 'The photos and the voice in the videos are made with AI' : 'The photos are made with AI'}: add the AI label</label>` : ''}
       <label class="check small" id="packSells"><span class="switch"><input type="checkbox" id="packPromo" checked><span></span></span> <span></span></label>
       <div class="row"><button type="button" class="btn primary" id="packGo"></button><button type="button" class="btn ghost" id="packStop" hidden>Stop</button></div>
       <div id="packProg" hidden><progress max="1" value="0" style="width:100%"></progress><div class="small text-2" id="packStep"></div></div>`;
