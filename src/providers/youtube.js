@@ -59,6 +59,7 @@ export const provider = {
   id: 'youtube', label: 'YouTube', color: '#ff0000', limit: 5000,
   adult: 'no',
   aiLabel: 'auto',
+  promo: ['paid'],
   media: { max: 1, video: true, required: true, videoAlone: true, videoOnly: true },
   connector: 'youtube',
   needsSetup: (config) => !config.privacyStatus,
@@ -77,15 +78,15 @@ export const provider = {
     if (/[<>]/.test(text)) return 'take out the < and > signs, because YouTube refuses them in a title or description';
   },
 
-  async publish({ config, app, text, media, saveConfig, aiLabel }) {
+  async publish({ config, app, text, media, saveConfig, aiLabel, promo }) {
     const c = await fresh(config, app, saveConfig);
     const video = media[0];
     if (!video?.mime.startsWith('video/')) throw new ProviderError('400 YouTube needs a video file', 400);
     const { title, description } = splitTitle(text);
     const start = await request(`${endpoints.api}/upload/youtube/v3/videos`, {
-      query: { uploadType: 'resumable', part: 'snippet,status' },
+      query: { uploadType: 'resumable', part: `snippet,status${promo === 'paid' ? ',paidProductPlacementDetails' : ''}` },
       headers: { authorization: `Bearer ${c.accessToken}`, 'x-upload-content-length': String(video.size), 'x-upload-content-type': video.mime },
-      json: { snippet: { title, description, categoryId: '22' }, status: { privacyStatus: c.privacyStatus || 'private', selfDeclaredMadeForKids: false, ...(aiLabel && { containsSyntheticMedia: true }) } },
+      json: { snippet: { title, description, categoryId: '22' }, status: { privacyStatus: c.privacyStatus || 'private', selfDeclaredMadeForKids: false, ...(aiLabel && { containsSyntheticMedia: true }) }, ...(promo === 'paid' && { paidProductPlacementDetails: { hasPaidProductPlacement: true } }) },
     });
     const location = start.headers.get('location');
     if (!location) throw new ProviderError('502 YouTube did not start the upload', 502);

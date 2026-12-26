@@ -1,5 +1,4 @@
 import { request, waitFor, ProviderError, stillWorking } from './http.js';
-import { graphemes } from './text.js';
 import { publicUrlOf } from './meta.js';
 
 export const endpoints = { auth: 'https://www.tiktok.com', api: 'https://open.tiktokapis.com' };
@@ -70,10 +69,24 @@ const PRIVACY_LABEL = {
   FOLLOWER_OF_CREATOR: 'Followers', SELF_ONLY: 'Only me (private)',
 };
 
+/** Picture posts have a title of their own: the first line, cut between two words if it is too long. */
+export function photoTitle(text) {
+  const line = text.trim().split('\n')[0].trim();
+  if (line.length <= 90) return line;
+  const cut = line.slice(0, 89), space = cut.lastIndexOf(' ');
+  return `${(space > 45 ? cut.slice(0, space) : [...cut].slice(0, -1).join('')).replace(/[\s,;:.–-]+$/, '')}…`;
+}
+
+const PAID_NEEDS = ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS'];
+const paidButHidden = (promo, level) => promo === 'paid' && !!level && !PAID_NEEDS.includes(level);
+const PAID_HIDDEN = 'TikTok only takes a paid partnership that everyone or your friends can see. Change who can see your posts in Accounts → ⋯ → Post settings';
+
 export const provider = {
-  id: 'tiktok', label: 'TikTok', color: '#010101', limit: 2200, length: graphemes,
+  // TikTok counts a caption in UTF-16 units, so most emoji take two.
+  id: 'tiktok', label: 'TikTok', color: '#010101', limit: 2200, length: (t) => t.length,
   adult: 'no',
   aiLabel: 'auto',
+  promo: ['own', 'paid'],
   media: { max: 35, video: true, required: true, videoAlone: true },
   connector: 'tiktok',
   // TikTok requires the privacy choice to be made by the person, with no default.
@@ -90,15 +103,19 @@ export const provider = {
     }];
   },
 
-  async publish({ config, app, text, media, saveConfig, aiLabel }) {
+  validate(text, { promo, config } = {}) { if (promo && paidButHidden(promo, config().privacyLevel)) return PAID_HIDDEN; },
+
+  async publish({ config, app, text, media, saveConfig, aiLabel, promo }) {
     const c = await fresh(config, app, saveConfig);
     if (!c.privacyLevel) throw new ProviderError('400 Choose who can see your TikTok posts first: Accounts → ⋯ → Post settings', 400);
+    if (paidButHidden(promo, c.privacyLevel)) throw new ProviderError(`400 ${PAID_HIDDEN}`, 400);
     const info = await creatorInfo(c.accessToken);
     if (!(info.privacy_level_options || []).includes(c.privacyLevel)) {
       throw new ProviderError(`400 TikTok no longer allows “${PRIVACY_LABEL[c.privacyLevel] || c.privacyLevel}” for this account — pick another in Accounts → ⋯ → Post settings`, 400);
     }
     const video = media.find((m) => m.mime.startsWith('video/'));
-    const post_info = { title: text.slice(0, 2200), privacy_level: c.privacyLevel, disable_comment: !!info.comment_disabled, disable_duet: !!info.duet_disabled, disable_stitch: !!info.stitch_disabled };
+    // TikTok asks of every post whether it sells something, so both answers always go with it.
+    const post_info = { privacy_level: c.privacyLevel, disable_comment: !!info.comment_disabled, brand_organic_toggle: promo === 'own', brand_content_toggle: promo === 'paid' };
     let publishId;
 
     if (video) {
@@ -106,7 +123,7 @@ export const provider = {
       const chunkSize = single ? video.size : CHUNK;
       const chunks = single ? 1 : Math.floor(video.size / chunkSize);
       const { data } = await call(`${endpoints.api}/v2/post/publish/video/init/`, {
-        json: { post_info: { ...post_info, ...(aiLabel && { is_aigc: true }) }, source_info: { source: 'FILE_UPLOAD', video_size: video.size, chunk_size: chunkSize, total_chunk_count: chunks } },
+        json: { post_info: { ...post_info, title: text.slice(0, 2200), disable_duet: !!info.duet_disabled, disable_stitch: !!info.stitch_disabled, ...(aiLabel && { is_aigc: true }) }, source_info: { source: 'FILE_UPLOAD', video_size: video.size, chunk_size: chunkSize, total_chunk_count: chunks } },
       }, c.accessToken);
       publishId = data.data.publish_id;
       const buf = await video.read();
@@ -125,7 +142,7 @@ export const provider = {
         once: true,
         json: {
           media_type: 'PHOTO', post_mode: 'DIRECT_POST', ...(aiLabel && { is_aigc: true }),
-          post_info: { ...post_info, title: text.slice(0, 90), description: text.slice(0, 4000) },
+          post_info: { ...post_info, title: photoTitle(text), description: text.slice(0, 4000) },
           source_info: { source: 'PULL_FROM_URL', photo_cover_index: 0, photo_images: media.map((m) => publicUrlOf({ url: m.ownUrl || m.url }, 'TikTok')) },
         },
       }, c.accessToken);

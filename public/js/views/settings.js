@@ -55,7 +55,7 @@ export async function render(root, qs) {
   "aiLabel": true,
   "publish": false
 }</pre>
-        <p class="hint"><b>url</b> may be a list under <b>media</b>. <b>group</b> sends it to every account in that group; <b>accounts</b> takes names or ids instead; with neither it waits in the queue. <b>publish</b> posts it straight away, <b>proofread</b> runs the grammar check first, <b>aiLabel</b> marks it as made with AI on the networks that ask for that. Keep the address private — anyone holding it can add to your queue.</p>
+        <p class="hint"><b>url</b> may be a list under <b>media</b>. <b>group</b> sends it to every account in that group; <b>accounts</b> takes names or ids instead; with neither it waits in the queue. <b>publish</b> posts it straight away, <b>proofread</b> runs the grammar check first, <b>aiLabel</b> marks it as made with AI on the networks that ask for that. Add <b>promo</b> as <code>"own"</code> if it sells something of yours, or <code>"paid"</code> if somebody paid you for it. Keep the address private — anyone holding it can add to your queue.</p>
         <div class="callout ${st.autoPublish ? '' : 'warn'}">${icon(st.autoPublish ? 'check' : 'alert')}<div>
           ${st.autoPublish ? `<b>Working.</b> Last automatic run ${esc(fmt.rel(st.lastCronAt))}.` : `<b>Not set up yet.</b> Scheduled posts will wait until you publish them by hand.`}
           <div class="small" style="margin-top:6px">Free options: <a href="https://cron-job.org" target="_blank" rel="noopener">cron-job.org</a> (easiest) · <a href="https://console.cron-job.org" target="_blank" rel="noopener">UptimeRobot</a> · Vercel Cron (add <code>CRON_SECRET</code> in Vercel, see the README).</div></div></div>

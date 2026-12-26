@@ -98,13 +98,15 @@ function contentPack(box, dialog, after) {
   const dated = () => $('#packWhen .on', form)?.dataset.w === 'dates' && picked.size > 0;
   const times = (posts) => schedule(pack, posts, $('#packDay', form).value, (day) => fromLocalInput(`${day}T${$('#packTime', form).value || '09:00'}`));
   function redraw() {
-    const n = chosen().length;
+    const n = chosen().length, offers = chosen().filter((p) => p.promo).length;
     $$('.chip', form).forEach((c) => { const on = picked.has(Number(c.dataset.id)); c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
     const types = accounts.filter((a) => picked.has(a.id)).map((a) => a.type), twice = types.find((t, i) => types.indexOf(t) !== i);
     $('#packNone', form).textContent = !accounts.length ? 'No accounts connected yet. The posts will wait in your queue. Add the same pack again once you have connected some.'
       : !picked.size ? 'None picked: the posts will wait in your queue without accounts. Add the same pack again later to give them some.'
       : twice ? `You picked more than one ${netLabel(twice)} account. The same post on several accounts of one network can be treated as spam, so it is safer to give each account its own posts.` : '';
     $('#packWhen', form).hidden = !picked.size;
+    $('#packSells', form).hidden = !offers;
+    $('#packSells > span:last-child', form).textContent = `${plural(offers, 'post')} ${offers === 1 ? 'offers' : 'offer'} something of yours: say so on TikTok, which asks for it`;
     $('#packDates', form).hidden = !dated();
     if (dated()) {
       const from = $('#packDay', form).value, date = (day) => esc(fmt.date(fromLocalInput(`${day}T12:00`)));
@@ -131,6 +133,7 @@ function contentPack(box, dialog, after) {
       <div class="col" id="packWhen" style="gap:8px"><div class="seg" style="justify-self:start"><button type="button" class="on" data-w="queue">${icon('queue')} Keep in the queue</button><button type="button" data-w="dates">${icon('clock')} ${pack.ownDays ? 'On their own days' : 'One a day'}</button></div>
         <div id="packDates" class="col" style="gap:6px"><div class="row" style="align-items:end"><label class="field"${pack.ownDays ? ' hidden' : ''}>First post<input type="date" id="packDay" value="${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}"></label><label class="field">Time<input type="time" id="packTime" value="09:00"></label><span class="muted small" style="padding-bottom:9px">${esc(state.user.tz)}</span></div><p class="small" id="packSpan"></p></div></div>
       ${videos ? `<label class="check small"><span class="switch"><input type="checkbox" id="packAi" checked><span></span></span> The voice in the videos is made by a computer: add the AI label</label>` : ''}
+      <label class="check small" id="packSells"><span class="switch"><input type="checkbox" id="packPromo" checked><span></span></span> <span></span></label>
       <div class="row"><button type="button" class="btn primary" id="packGo"></button><button type="button" class="btn ghost" id="packStop" hidden>Stop</button></div>
       <div id="packProg" hidden><progress max="1" value="0" style="width:100%"></progress><div class="small text-2" id="packStep"></div></div>`;
     form.hidden = false;
@@ -157,7 +160,7 @@ function contentPack(box, dialog, after) {
     try {
       r = await addPack({
         pack, posts, accounts: accounts.filter((a) => picked.has(a.id)), providers: state.providers, count: countFor, when,
-        aiLabel: $('#packAi', form)?.checked ?? false,
+        aiLabel: $('#packAi', form)?.checked ?? false, promo: $('#packPromo', form).checked,
         stopped: () => stop,
         onStep: (i, p) => { bar.value = i / posts.length; $('#packStep', form).textContent = `${i + 1} of ${posts.length}: ${p.title}`; },
         io: {

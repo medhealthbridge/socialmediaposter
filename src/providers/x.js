@@ -84,8 +84,9 @@ export const provider = {
   media: { max: 4, video: true },
   thread: 'native',
   aiLabel: 'auto',
+  promo: ['paid'],
   connector: 'x',
-  async publish({ config, app, text, media, saveConfig, replyTo, aiLabel }) {
+  async publish({ config, app, text, media, saveConfig, replyTo, aiLabel, promo }) {
     const c = await fresh(config, app, saveConfig);
     const headers = { authorization: `Bearer ${c.accessToken}` };
     const ids = [];
@@ -99,7 +100,7 @@ export const provider = {
     const { data } = await request(`${endpoints.api}/2/tweets`, {
       once: true,
       headers,
-      json: { text, ...(ids.length && { media: { media_ids: ids } }), ...(ids.length && aiLabel && { made_with_ai: true }), ...(replyTo && { reply: { in_reply_to_tweet_id: String(replyTo) } }) },
+      json: { text, ...(ids.length && { media: { media_ids: ids } }), ...(ids.length && aiLabel && { made_with_ai: true }), ...(promo === 'paid' && { paid_partnership: true }), ...(replyTo && { reply: { in_reply_to_tweet_id: String(replyTo) } }) },
     });
     return { id: data.data.id, url: `https://x.com/${c.username || 'i'}/status/${data.data.id}`, ref: data.data.id };
   },

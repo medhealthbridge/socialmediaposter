@@ -173,6 +173,7 @@ const graphemes = (t) => (seg ? [...seg.segment(t)].length : [...t].length);
 export function countFor(type, text) {
   if (type === 'x' || type === 'mastodon') return graphemes(text.replace(URL_RE, 'x'.repeat(23)));
   if (type === 'bluesky' || type === 'threads') return graphemes(text);
+  if (type === 'tiktok') return text.length; // TikTok counts most emoji as two
   return [...text].length;
 }
 /** Highlight links/hashtags/mentions and mark the overflow past `limit`. */
@@ -214,6 +215,9 @@ export function modal({ title, body = '', actions = [], wide = false, onOpen } =
   const close = () => { d.close(); d.remove(); };
   d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) close(); });
   d.addEventListener('cancel', () => d.remove());
+  // The Back button leaves the page, so a box that belongs to that page goes with it.
+  addEventListener('hashchange', close);
+  d.addEventListener('close', () => removeEventListener('hashchange', close));
   $$('.modal-foot .btn', d).forEach((b) => {
     const a = actions[b.dataset.i];
     b.onclick = a.onClick ? busy(b, async () => { if ((await a.onClick(d, close)) !== false) close(); }) : close;

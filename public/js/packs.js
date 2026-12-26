@@ -54,11 +54,16 @@ export async function openPack(file) {
   if (pack.version !== 1) throw new Error('This pack is newer than your app. Update the app, then try again.');
   const folder = index.slice(0, -'pack.json'.length);
   const text = (v) => (typeof v === 'string' ? v : '');
+  /**
+   * Does a post offer something you sell? A pack can say so. The first packs didn't, so there it
+   * is read from the caption: an invitation to message you that isn't inside quotes.
+   */
+  const sells = (p) => (p.promo === 'own' || (p.promo === undefined && /\b(message me|send me a message|ask me about)\b/i.test(p.caption.replace(/"[^"]*"|“[^”]*”/g, ' '))) ? 'own' : '');
   const posts = pack.posts.map((p) => {
     if (!Number.isInteger(p?.no) || !Array.isArray(p.media) || !p.media.length || !text(p.caption).trim()) throw new Error('A post in this pack is incomplete, so nothing was added.');
     const media = p.media.map(String), picture = text(p.picture);
     for (const name of [...media, ...(picture ? [picture] : [])]) if (!zip.has(folder + name)) throw new Error(`Post ${p.no} is missing its file ${name}, so nothing was added.`);
-    return { no: p.no, week: Number(p.week) || 0, title: text(p.title) || `Post ${p.no}`, caption: p.caption, short: text(p.short), youtube: text(p.youtube), media, picture, alts: p.alts && typeof p.alts === 'object' ? p.alts : {}, narrated: Array.isArray(p.script), day: /^\d{4}-\d\d-\d\d$/.test(p.date) ? p.date : '' };
+    return { no: p.no, week: Number(p.week) || 0, title: text(p.title) || `Post ${p.no}`, caption: p.caption, promo: sells(p), short: text(p.short), youtube: text(p.youtube), media, picture, alts: p.alts && typeof p.alts === 'object' ? p.alts : {}, narrated: Array.isArray(p.script), day: /^\d{4}-\d\d-\d\d$/.test(p.date) ? p.date : '' };
   });
   return {
     name: text(pack.name) || file.name.replace(/\.zip$/i, ''), posts,
@@ -126,7 +131,7 @@ export function planPost(pack, post, accounts, providers, count) {
     return {
       mark: mark(pack, post, g.kind), files: g.files, parts: g.parts, text, accountIds: g.accounts.map((a) => a.id),
       overrides: Object.fromEntries(g.accounts.filter((a) => a.text !== text).map((a) => [a.id, a.text])),
-      aiLabel: post.narrated && g.files.some(isVideo),
+      aiLabel: post.narrated && g.files.some(isVideo), promo: post.promo,
     };
   }) };
 }
@@ -161,7 +166,7 @@ export function reconcile(item, mine) {
  *   when(index)              an ISO date for the n-th post, or null to leave it in the queue.
  *                            Posts of this pack already waiting in the queue get their date too.
  */
-export async function addPack({ pack, posts, accounts, providers, count, io, when = () => null, aiLabel = true, onStep = () => {}, stopped = () => false }) {
+export async function addPack({ pack, posts, accounts, providers, count, io, when = () => null, aiLabel = true, promo = true, onStep = () => {}, stopped = () => false }) {
   const existing = await io.existing();
   const stored = new Map(); // a file used by two posts is only uploaded once
   const store = async (name, alts) => {
@@ -187,7 +192,7 @@ export async function addPack({ pack, posts, accounts, providers, count, io, whe
         const parts = [];
         for (const part of c.parts) { const ids = []; for (const f of part.files) ids.push(await store(f, post.alts)); parts.push({ text: part.text, media: ids }); }
         const at = c.accountIds.length ? date : null;
-        await io.create({ text: c.text, media, parts, accountIds: c.accountIds, overrides: c.overrides, notes: c.mark, aiLabel: aiLabel && c.aiLabel, ...(at && { scheduledAt: at }) });
+        await io.create({ text: c.text, media, parts, accountIds: c.accountIds, overrides: c.overrides, notes: c.mark, aiLabel: aiLabel && c.aiLabel, promo: promo ? c.promo : '', ...(at && { scheduledAt: at }) });
         made++;
       }
       if (date) for (const p of mine) if (p.status === 'queued' && (p.deliveries.length || changed)) { await io.update(p.id, { scheduledAt: date }); changed++; }

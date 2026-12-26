@@ -140,6 +140,23 @@ async function app() {
   return { ...ctx, call, io, add, uploads: () => uploads };
 }
 
+test('posts that offer something of yours are marked, whether the pack says so or only the caption does', async () => {
+  const { io, call } = await app();
+  const caption = (no, text, more) => ({ ...POSTS[1], no, title: `Post ${no}`, caption: text, ...more });
+  const posts = [
+    caption(1, 'Want it set up for you? Send me a message.\n\n#tips'),
+    caption(2, 'Nobody writes "message me" when the price is there.\n\nThey write “please message me” when it is not.'),
+    caption(3, 'The link is in the bio.', { promo: 'own' }),
+    caption(4, 'Message me and I will do it.', { promo: '' }),
+    caption(5, 'If you want one, ask me about the one I built.'),
+  ];
+  const pack = await openPack(zip(files(posts)));
+  assert.deepEqual(pack.posts.map((p) => p.promo), ['own', '', 'own', '', 'own']);
+  await addPack({ pack, posts: pack.posts.slice(0, 2), accounts: [], providers, count: lengthOf, io });
+  await addPack({ pack, posts: pack.posts.slice(2, 3), accounts: [], providers, count: lengthOf, io, promo: false });
+  assert.deepEqual((await call('GET', '/posts?status=queued')).map((p) => [p.notes.match(/post (\d)/)[1], p.promo]), [['1', 'own'], ['2', ''], ['3', '']], 'and the switch turns it off');
+});
+
 test('adding a pack fills the queue in order and publishes nothing', async () => {
   const { io, add, call, svc, u1, uploads } = await app();
   const accounts = [await add('bluesky', 'Sky'), await add('instagram', 'IG'), await add('youtube', 'YT')];

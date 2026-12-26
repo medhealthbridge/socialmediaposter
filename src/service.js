@@ -18,6 +18,15 @@ const J = (s, d) => { try { return s == null ? d : JSON.parse(s); } catch { retu
 const isTransient = (e) => !e.final && (e.status === 0 || e.status === 429 || e.status >= 500);
 const ints = (a) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter(Number.isInteger))];
 const now = () => new Date().toISOString();
+/**
+ * What a post sells: '' nothing, 'own' something of yours, 'paid' somebody paid you to show it.
+ * An unknown word is refused, because guessing would send the post out without its label.
+ */
+const promoOf = (v) => {
+  if (v === null || v === false || v === '') return '';
+  if (v === 'own' || v === 'paid') return v;
+  throw httpError(400, 'promo can be "own" (it sells something of yours) or "paid" (somebody paid you for it)');
+};
 const STALE_MS = 10 * 60e3; // a publish that never finished (e.g. a killed serverless function)
 
 export function createService(db, { vault = createVault(loadKey()), mediaDir, blobToken, events = { add: async () => {} }, actor = 'you' } = {}) {
@@ -118,6 +127,7 @@ export function createService(db, { vault = createVault(loadKey()), mediaDir, bl
       .map((x) => ({ text: String(x?.text ?? '').replace(/\r\n/g, '\n'), media: ints(x?.media).slice(0, 20) }))
       .filter((x) => x.text.trim() || x.media.length).slice(0, 25),
     aiLabel: b.aiLabel === undefined ? undefined : !!b.aiLabel,
+    promo: b.promo === undefined ? undefined : promoOf(b.promo),
     recycleDays: b.recycleDays === undefined ? undefined : (Number(b.recycleDays) > 0 ? Math.min(365, Math.floor(Number(b.recycleDays))) : null),
     recycleLeft: b.recycleLeft === undefined ? undefined : (b.recycleLeft === null || b.recycleLeft === '' ? null : Math.max(0, Math.floor(Number(b.recycleLeft)))),
   });
@@ -418,7 +428,7 @@ const whenFrom = (body, slot) => {
     },
 
     /** Human-readable problems for publishing this content to these accounts. */
-    async problems(uid, { text, media: mediaIds, accountIds, overrides = {}, parts = [], allowRisky = false }) {
+    async problems(uid, { text, media: mediaIds, accountIds, overrides = {}, parts = [], allowRisky = false, promo = '' }) {
       const out = [];
       const risky = [];
       const allIds = [...new Set([...mediaIds, ...parts.flatMap((x) => x.media || [])])];
@@ -462,7 +472,7 @@ const whenFrom = (body, slot) => {
         if (m.imageTypes) for (const x of items) if (x.mime.startsWith('image/') && !m.imageTypes.includes(x.mime)) out.push(`${where}: ${x.filename} must be JPEG`);
         if (m.maxImageBytes) for (const x of items) if (x.mime.startsWith('image/') && x.size > m.maxImageBytes) out.push(`${where}: ${x.filename} is over ${m.maxImageBytes / 1e6} MB`);
         if (m.maxBytes) for (const x of items) if (x.size > m.maxBytes) out.push(`${where}: ${x.filename} is too large`);
-        const v = p.validate?.(t);
+        const v = p.validate?.(t, { promo, config: () => cfg(a) });
         if (v) out.push(`${where}: ${v}`);
 
         // Extra parts of a thread follow the same rules as the first post.
@@ -502,9 +512,9 @@ const whenFrom = (body, slot) => {
 
     async insertPost(uid, c, { source = 'manual', when = null } = {}) {
       const pos = (await db.get("SELECT COALESCE(MAX(position), 0) AS m FROM posts WHERE user_id=? AND status='queued'", uid)).m + 1;
-      const id = await db.insert('INSERT INTO posts(user_id,text,media,status,position,notes,source,scheduled_at,recycle_days,recycle_left,parts,allow_risky,ai_label) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      const id = await db.insert('INSERT INTO posts(user_id,text,media,status,position,notes,source,scheduled_at,recycle_days,recycle_left,parts,allow_risky,ai_label,promo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         uid, c.text, JSON.stringify(c.media), when ? 'scheduled' : 'queued', pos, c.notes ?? '', source,
-        when ? when.toISOString() : null, c.recycleDays ?? null, c.recycleLeft ?? null, JSON.stringify(c.parts ?? []), c.allowRisky ? 1 : 0, c.aiLabel ? 1 : 0);
+        when ? when.toISOString() : null, c.recycleDays ?? null, c.recycleLeft ?? null, JSON.stringify(c.parts ?? []), c.allowRisky ? 1 : 0, c.aiLabel ? 1 : 0, c.promo ?? '');
       for (const aid of c.accountIds) await db.run('INSERT INTO deliveries(post_id,account_id,text_override) VALUES (?,?,?)', id, aid, c.overrides?.[aid] ?? null);
       return id;
     },
@@ -512,7 +522,7 @@ const whenFrom = (body, slot) => {
     /** Add a post to the queue; with publishNow it is published right away. */
     async createPost(uid, body, { source } = {}) {
       const n = normalize(body);
-      const c = { text: n.text ?? '', media: n.media ?? [], accountIds: n.accountIds ?? [], overrides: n.overrides ?? {}, notes: n.notes, parts: n.parts ?? [], recycleDays: n.recycleDays, recycleLeft: n.recycleLeft, allowRisky: !!body.allowRisky, aiLabel: !!n.aiLabel };
+      const c = { text: n.text ?? '', media: n.media ?? [], accountIds: n.accountIds ?? [], overrides: n.overrides ?? {}, notes: n.notes, parts: n.parts ?? [], recycleDays: n.recycleDays, recycleLeft: n.recycleLeft, allowRisky: !!body.allowRisky, aiLabel: !!n.aiLabel, promo: n.promo ?? '' };
       if (!c.text.trim() && !c.media.length) throw httpError(400, 'Write something or attach media');
       for (const aid of c.accountIds) await ownedAccount(uid, aid);
       await ownedMedia(uid, c);
@@ -538,7 +548,7 @@ const whenFrom = (body, slot) => {
         parts: n.parts ?? p.parts.map(({ text, media: m }) => ({ text, media: m })),
         accountIds: n.accountIds ?? p.deliveries.map((d) => d.account_id), overrides: n.overrides ?? p.overrides,
         allowRisky: body.allowRisky === undefined ? !!p.allow_risky : !!body.allowRisky,
-        aiLabel: n.aiLabel ?? !!p.ai_label,
+        aiLabel: n.aiLabel ?? !!p.ai_label, promo: n.promo ?? p.promo,
         recycleDays: n.recycleDays !== undefined ? n.recycleDays : p.recycle_days,
         recycleLeft: n.recycleLeft !== undefined ? n.recycleLeft : p.recycle_left,
       };
@@ -551,10 +561,10 @@ const whenFrom = (body, slot) => {
         : body.scheduledAt !== undefined ? whenFrom(body, null)
         : p.scheduled_at ? new Date(p.scheduled_at) : null;
       if (reschedule) await svc.validate(uid, { ...c, accountIds: c.accountIds });
-      await db.run('UPDATE posts SET text=?, media=?, notes=?, scheduled_at=?, status=?, recycle_days=?, recycle_left=?, parts=?, allow_risky=?, ai_label=? WHERE id=?',
+      await db.run('UPDATE posts SET text=?, media=?, notes=?, scheduled_at=?, status=?, recycle_days=?, recycle_left=?, parts=?, allow_risky=?, ai_label=?, promo=? WHERE id=?',
         c.text, JSON.stringify(c.media), c.notes ?? '', reschedule ? reschedule.toISOString() : null,
         reschedule ? 'scheduled' : p.status === 'scheduled' ? 'queued' : p.status,
-        c.recycleDays ?? null, c.recycleLeft ?? null, JSON.stringify(c.parts ?? []), c.allowRisky ? 1 : 0, c.aiLabel ? 1 : 0, id);
+        c.recycleDays ?? null, c.recycleLeft ?? null, JSON.stringify(c.parts ?? []), c.allowRisky ? 1 : 0, c.aiLabel ? 1 : 0, c.promo, id);
       for (const d of p.deliveries) {
         if (d.status !== 'published' && !c.accountIds.includes(d.account_id)) await db.run('DELETE FROM deliveries WHERE id=?', d.id);
       }
@@ -592,7 +602,7 @@ const whenFrom = (body, slot) => {
       const nid = await svc.insertPost(uid, {
         text: p.text, media: p.media.filter((m) => p.mediaItems.some((x) => x.id === m && !x.missing)),
         parts: p.parts.map(({ text, media: m }) => ({ text, media: m })),
-        accountIds: p.deliveries.map((d) => d.account_id), overrides: p.overrides, notes: p.notes, aiLabel: !!p.ai_label,
+        accountIds: p.deliveries.map((d) => d.account_id), overrides: p.overrides, notes: p.notes, aiLabel: !!p.ai_label, promo: p.promo,
       });
       return svc.getPost(uid, nid);
     },
@@ -603,7 +613,7 @@ const whenFrom = (body, slot) => {
       const p = await svc.getPost(uid, id);
       if (p.status === 'published') throw httpError(409, 'already published');
       const todo = p.deliveries.filter((d) => d.status !== 'published');
-      await svc.validate(uid, { text: p.text, media: p.media, parts: p.parts, accountIds: todo.map((d) => d.account_id), overrides: p.overrides, allowRisky: !!p.allow_risky });
+      await svc.validate(uid, { text: p.text, media: p.media, parts: p.parts, accountIds: todo.map((d) => d.account_id), overrides: p.overrides, allowRisky: !!p.allow_risky, promo: p.promo });
       const claim = await db.run("UPDATE posts SET status='publishing', claimed_at=? WHERE id=? AND (status IN ('queued','scheduled','failed','partial') OR (status='publishing' AND claimed_at < ?))",
         now(), id, new Date(Date.now() - STALE_MS).toISOString());
       if (!claim.changes) throw httpError(409, 'This post is already being published');
@@ -671,7 +681,7 @@ const whenFrom = (body, slot) => {
       const when = new Date(now.getTime() + p.recycle_days * 864e5);
       const id = await svc.insertPost(uid, {
         text: p.text, media: p.media, accountIds: p.deliveries.map((d) => d.account_id),
-        parts: p.parts.map(({ text, media: m }) => ({ text, media: m })), overrides: p.overrides, notes: p.notes, aiLabel: !!p.ai_label,
+        parts: p.parts.map(({ text, media: m }) => ({ text, media: m })), overrides: p.overrides, notes: p.notes, aiLabel: !!p.ai_label, promo: p.promo,
         recycleDays: p.recycle_days, recycleLeft: p.recycle_left === null ? null : p.recycle_left - 1,
       }, { source: 'evergreen', when });
       await events.add(uid, 'scheduled', `Evergreen: next copy scheduled for ${when.toISOString()}`, { actor: 'timer', postId: id });
@@ -720,7 +730,7 @@ const whenFrom = (body, slot) => {
               const sub = (s) => String(s || '').replaceAll('{network}', acc.type);
               text = addUtm(text, { source: sub(utm.source), medium: sub(utm.medium), campaign: sub(utm.campaign) });
             }
-            const ctx = { ...(await providerCtx(acc)), aiLabel: !!p.ai_label };
+            const ctx = { ...(await providerCtx(acc)), aiLabel: !!p.ai_label, promo: p.promo };
             if (!out) {
               out = await prov.publish({ ...ctx, text, media: items });
               parent = out.ref ?? out.id;

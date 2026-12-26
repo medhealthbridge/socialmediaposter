@@ -56,7 +56,7 @@ for (const p of posts) {
   if (p.format === 'video') { copyFileSync(`${d}/video.mp4`, `${root}/${media[0]}`); copyFileSync(`${d}/cover.jpg`, `${root}/${base}-cover.jpg`); copyFileSync(`${d}/picture.jpg`, `${root}/${base}-picture.jpg`); } else media.forEach((m, i) => copyFileSync(`${d}/${i + 1}.jpg`, `${root}/${m}`));
   writeFileSync(`${root}/${base}.txt`, `${t.caption}\n`);
   const alts = p.format === 'video' ? { [`${base}-picture.jpg`]: describe(p.scenes[0]) } : Object.fromEntries(media.map((m, i) => [m, describe(p.scenes[i])]));
-  list.push({ no: p.no, week: p.week, day: p.day, ...(p.date && { date: p.date }), kind: p.format, topic: p.theme, title: p.title, caption: t.caption, short: t.short, youtube: t.youtube, media, alts, ...(p.format === 'video' ? { cover: `${base}-cover.jpg`, picture: `${base}-picture.jpg`, seconds: info.seconds, script: p.scenes.map((s) => s.voice.join(' ')) } : {}) });
+  list.push({ no: p.no, week: p.week, day: p.day, ...(p.date && { date: p.date }), ...(p.promo && { promo: p.promo }), kind: p.format, topic: p.theme, title: p.title, caption: t.caption, short: t.short, youtube: t.youtube, media, alts, ...(p.format === 'video' ? { cover: `${base}-cover.jpg`, picture: `${base}-picture.jpg`, seconds: info.seconds, script: p.scenes.map((s) => s.voice.join(' ')) } : {}) });
 }
 if (missing.length) { console.error(`Not rendered yet, or changed since: ${missing.join(', ')}`); process.exit(1); }
 
@@ -80,11 +80,11 @@ HOW TO POST ONE
 GOOD TO KNOW
 ${VOICE_NOTE}
 - To load them into the app: open Queue, press Import / export, and choose this zip under Add a content pack. Pick your accounts, then On their own days. Nothing goes out before its day.
-` : `WEEKS ${a} TO ${b}
+` : `${title ? title.toUpperCase() : `WEEKS ${a} TO ${b}`}
 
 ${list.length} posts, one a day, numbered in posting order. Nothing here has been posted.
 
-${weeks.map((w) => `Week ${w.week}: ${w.theme}\n${w.posts.map((p) => `  ${String(p.no).padStart(3, '0')}  ${DAY[p.day].padEnd(10)} ${KIND[p.format].padEnd(18)} ${p.title}`).join('\n')}`).join('\n\n')}
+${weeks.map((w) => `${title && weeks.length === 1 ? '' : `Week ${w.week}: ${w.theme}\n`}${w.posts.map((p) => `  ${String(p.no).padStart(3, '0')}  ${DAY[p.day].padEnd(10)} ${KIND[p.format].padEnd(18)} ${p.title}`).join('\n')}`).join('\n\n')}
 
 HOW TO POST ONE
 1. Find the number. The pictures or video come first, and the .txt beside them is the caption.
@@ -93,8 +93,8 @@ HOW TO POST ONE
 
 GOOD TO KNOW
 ${VOICE_NOTE}
-- Prices are in dollars and are examples. Sources for every study are at the end of the caption.
-- To load all of these into the app at once: open Queue, press Import / export, and choose this zip under Add a content pack. They wait in the queue until you post them. pack.json is the list the app reads.
+- Prices are in dollars and are examples.${posts.some((p) => p.src?.length) ? ' Sources for every study are at the end of the caption.' : ''}
+${posts.some((p) => p.promo) ? `- These posts sell something of yours, and TikTok wants to be told. If you post by hand there, switch on its setting for promoting something and choose "Your brand". The app does it for you.\n` : ''}- To load all of these into the app at once: open Queue, press Import / export, and choose this zip under Add a content pack. They wait in the queue until you post them. pack.json is the list the app reads.
 `);
 writeFileSync(`${root}/000-video-scripts.txt`, list.filter((p) => p.script).map((p) => `${dated ? long(p.date) : String(p.no).padStart(3, '0')}  ${p.title}  (${Math.round(p.seconds)} seconds)\n\n${p.script.join('\n')}\n`).join('\n----------------------------------------\n\n'));
 rmSync(to, { force: true });

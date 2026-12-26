@@ -126,7 +126,7 @@ function buildRoutes({ svc, auth, feeds, analytics, ai, oauth, mcp, events, agen
   r('GET', '/api/counts', ({ uid }) => svc.counts(uid));
   r('POST', '/api/posts', ({ uid, body }) => svc.createPost(uid, body), { status: 201 });
   r('POST', '/api/posts/check', async ({ uid, body }) => {
-    const content = { text: body.text || '', media: (body.media || []).map(Number), accountIds: (body.accountIds || []).map(Number), overrides: body.overrides || {} };
+    const content = { text: body.text || '', media: (body.media || []).map(Number), accountIds: (body.accountIds || []).map(Number), overrides: body.overrides || {}, promo: body.promo || '' };
     // `risks` are the findings you are allowed to overrule; `problems` still contains them
     // unless this post has accepted them, so nothing goes out on a platform's rules by accident.
     return { problems: await svc.problems(uid, { ...content, allowRisky: !!body.allowRisky }), risks: await svc.risks(uid, content) };

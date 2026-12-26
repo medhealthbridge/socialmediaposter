@@ -158,13 +158,14 @@ export const instagram = {
   media: { max: 10, video: true, required: true, imageTypes: ['image/jpeg'] },
   thread: 'comment',
   aiLabel: 'auto',
+  promo: ['paid'],
   connector: 'meta',
   async comment({ config, app, text, replyTo }) {
     const { data } = await request(`${endpoints.graph}/${v(app)}/${replyTo}/comments`, { once: true, form: { access_token: config.token, message: text } });
     return { id: data.id, url: null, ref: replyTo };
   },
   validate(text) { if (hashtagCount(text) > 30) return 'Instagram allows at most 30 hashtags'; },
-  async publish({ config, app, text, media, aiLabel }) {
+  async publish({ config, app, text, media, aiLabel, promo }) {
     if (!media.length) throw new ProviderError('400 Instagram posts need at least one image or video', 400);
     const g = `${endpoints.graph}/${v(app)}`;
     const token = config.token;
@@ -178,8 +179,8 @@ export const instagram = {
       if (m.mime.startsWith('image/') && m.mime !== 'image/jpeg') throw new ProviderError(`400 Instagram only accepts JPEG images (${m.filename})`, 400);
       return m.mime.startsWith('video/') ? { media_type: extra.is_carousel_item ? 'VIDEO' : 'REELS', video_url: publicUrlOf(m, 'Instagram'), ...extra } : { image_url: publicUrlOf(m, 'Instagram'), ...extra };
     };
-    // The "AI info" label goes on the outer container; Instagram refuses it on a carousel's children.
-    const label = aiLabel ? { is_ai_generated: 'true' } : {};
+    // Labels go on the outer container; Instagram refuses "AI info" on a carousel's children.
+    const label = { ...(aiLabel && { is_ai_generated: 'true' }), ...(promo === 'paid' && { is_paid_partnership: 'true' }) };
     let id;
     if (media.length === 1) id = await container(item(media[0], { caption: text, ...label }));
     else {
