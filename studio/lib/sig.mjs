@@ -7,5 +7,5 @@ const code = ['page/index.html', 'page/style.css', 'page/scenes.js', 'lib/timeli
 export function sig(p, handle = '') {
   const h = createHash('sha1');
   for (const c of code) h.update(c);
-  return h.update(JSON.stringify([VOICE, FPS, handle, p.no, p.format, p.pillar, p.scenes.map(({ line, ...s }) => s), ...(p.pic ? [p.pic.id, p.pic.note, p.pic.words] : [])])).digest('hex');
+  return h.update(JSON.stringify([VOICE, FPS, handle, p.no, p.format, p.pillar, p.scenes.map(({ line, ...s }) => s), ...(p.pic ? [p.pic.id, p.pic.note, p.pic.words, ...(p.pic.whole ? ['whole'] : [])] : [])])).digest('hex');
 }

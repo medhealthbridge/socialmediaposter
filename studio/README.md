@@ -87,7 +87,9 @@ node sheet.mjs year-1/pack-01.txt look                   # see them on their pag
 
 The pages place everything themselves: the words shrink a little until the picture is large, and neither the picture nor the note ever covers a word. `measure.mjs` checks that. A post without a line in the file looks as it did before.
 
-For a long video, use its number with an L in front (`L1`): the object goes on its thumbnail. `node long/render.mjs year-1/long-01-03.txt --thumbs` draws only the thumbnails.
+For a long video, use its number with an L in front (`L1`): the object goes on its thumbnail and on the opening of the video, which looks the same. `L1/4 | | =7` puts the object of post 7 beside the big words on its fourth page. `node long/render.mjs year-1/long-01-03.txt --thumbs` draws only the thumbnails.
+
+A close-up shows the upper part of something tall. If the lower end matters, add `"whole": true` to its .json file.
 
 ## Longer videos for YouTube
 

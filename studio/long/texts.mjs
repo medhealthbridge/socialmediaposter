@@ -45,7 +45,7 @@ WHEN YOU UPLOAD
 1. In the description, put your links where it says [PUT YOUR LINK HERE].
 2. Upload video.mp4, then add thumbnail.jpg.
 3. "Made for kids": no.
-4. Altered content: YouTube asks about realistic AI. Nobody real is imitated here and nothing looks real, so "no" fits its rules as I read them, but they don't mention computer voices. To be on the safe side, say yes: YouTube says that alone doesn't limit your audience or your pay. (https://support.google.com/youtube/answer/14328491)
+4. AI or altered content: say yes. The voice and the photos of things were made with AI. YouTube only insists on a yes for things that look like they really happened, and nothing here does, but its rules don't mention computer voices, and it says a yes doesn't limit who sees a video or what it can earn. (https://support.google.com/youtube/answer/14328491)
 5. Under Subtitles, upload captions.srt (choose "with timing").
 6. End screen: the last ${Math.min(20, Math.round(tl.duration - tl.scenes.at(-1).start))} seconds leave the right side free for a "next video" box.
 7. Choose Schedule and pick the date at the top of this page. You can upload several in one sitting and give each its own date.

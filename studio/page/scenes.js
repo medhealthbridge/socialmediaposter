@@ -350,7 +350,7 @@
 
   /** The same on a widescreen page: one line at its foot, changing with each phrase, so a page that's being talked about never stands still. */
   function subtitles(sheet, sc, shown) {
-    const box = el('div', 'cap'), max = sc.endpage ? 46 : 64; sheet.append(box);
+    const box = el('div', 'cap'), max = sc.endpage || sc.pic ? 46 : 64; sheet.append(box);
     const len = (g) => g.map((x) => x.w).join(' ').length, lines = [[]];
     for (const w of sc.caps || sc.words) { lines.at(-1).push(w); if (/[.!?…]["”’]?$/.test(w.w)) lines.push([]); }
     // "Oh." goes with the sentence after it, or it's gone before anyone has read it
@@ -451,12 +451,13 @@
 
   /** Close up, popping up from the bottom edge of a page that has only a few words on it. Of something tall and narrow, only the top half. */
   function closeup(spec, sheet, c, sc) {
-    const P = sc.pic, foot = spec.H - sheet.querySelector('.stack').offsetHeight, top = c.offsetTop;
-    const tall = spec.H > 1500; fit(spec, sheet, c, sc, foot - top - (tall ? 700 : 520));
-    const room = foot - top - c.offsetHeight - (tall ? 70 : 50), part = Math.max(0.5, Math.min(0.72, (P.w / P.h) * 0.85)), z = Math.min(room / part / P.h, 1130 / P.w), w = P.w * z, h = P.h * z, seen = Math.min(0.92, room / h) * h;
+    const P = sc.pic, foot = spec.H - sheet.querySelector('.stack').offsetHeight, top = c.offsetTop, tall = spec.H > 1500, wide = spec.W > spec.H;
+    if (wide) c.style.width = '1030px'; // beside the words, not under them
+    fit(spec, sheet, c, sc, wide ? undefined : foot - top - (tall ? 700 : 520));
+    const room = wide ? foot - 150 : foot - top - c.offsetHeight - (tall ? 70 : 50), part = P.whole ? 1 : Math.max(0.5, Math.min(0.72, (P.w / P.h) * 0.85)), z = Math.min(room / part / P.h, (wide ? 760 : 1130) / P.w), w = P.w * z, h = P.h * z, seen = P.whole ? h : Math.min(0.92, room / h) * h;
     const frame = el('div', 'frame'), turned = P.close % 2, pic = el('div', `pic near${turned ? ' turned' : ''}`), img = el('img'); img.src = P.src; pic.append(img); frame.append(pic);
     frame.style.height = `${foot}px`;
-    Object.assign(pic.style, { left: `${(spec.W - w) * (w > spec.W ? 0.5 : turned ? 0.78 : 0.22)}px`, top: `${foot - seen}px`, width: `${w}px`, height: `${h}px` });
+    Object.assign(pic.style, { left: `${wide ? 1522 - w / 2 : (spec.W - w) * (w > spec.W ? 0.5 : turned ? 0.78 : 0.22)}px`, top: `${foot - seen}px`, width: `${w}px`, height: `${h}px` });
     sheet.querySelector('.stack').before(frame); sheet.dataset.pic = String(Math.round(Math.sqrt(w * seen)));
     if (still) return;
     sound(sc.start + 0.24, 'pop');
@@ -473,6 +474,9 @@
     const pic = el('div', 'pic'), img = el('img'); img.src = P.src; pic.append(img);
     Object.assign(pic.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
     sheet.querySelector('.stack').before(shelf); sheet.append(pic);
+    if (spec.thumb) return;
+    for (const e of sheet.querySelectorAll('.no,.handle')) e.remove(); // the opening of a long video, the same as its thumbnail
+    if (!still) alive(pic, sc);
   }
 
   /** It hops, or lands on a later page, and then moves like stop-motion: a new pose six times a second. */

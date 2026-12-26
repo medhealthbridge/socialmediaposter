@@ -11,10 +11,9 @@ import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { launch, studio, WIDE, here } from '../lib/browser.mjs';
-import { dress } from '../lib/pictures.mjs';
 import { FPS } from '../lib/timeline.mjs';
 import { parseLong } from './parse.mjs';
-import { VOICE, PAUSE, TAG, key, pages, sign } from './plan.mjs';
+import { VOICE, PAUSE, TAG, key, pages, furnish, sign } from './plan.mjs';
 import { figures } from './figures.mjs';
 import { youtube, script, srt, clock, facts } from './texts.mjs';
 
@@ -27,7 +26,7 @@ const HOME = process.env.STUDIO_HOME || '/opt/studio', PY = `${HOME}/tts/bin/pyt
 const TUNES = ['corner-radio', 'side-street', 'slow-tuesday', 'opening-time', 'back-room', 'order-pad', 'sweeping-up', 'last-customer'];
 const START = { replies: 0, bookings: 1, money: 2, found: 3, regulars: 4, running: 5, ai: 6, owner: 7 };
 
-const videos = args.flatMap((f) => parseLong(readFileSync(f, 'utf8'), f.split('/').pop())).filter((v) => !only.length || only.includes(String(v.no)));
+const videos = args.flatMap((f) => parseLong(readFileSync(f, 'utf8'), f.split('/').pop()).map((v) => furnish(v, f))).filter((v) => !only.length || only.includes(String(v.no)));
 const dir = (v) => `${out}/${String(v.no).padStart(4, '0')}`;
 const run = (cmd, a, input) => new Promise((ok, bad) => {
   const c = spawn(cmd, a, { stdio: ['pipe', 'pipe', 'pipe'] }); let o = '', e = '';
@@ -44,8 +43,13 @@ function timeline(v) {
     if (sc.opens) chapters.push({ t, title: sc.tab });
     const start = t, from = start + lead; t = from + r.dur + tail;
     voice.push({ wav: `${file}.wav`, t: from });
-    return { type: sc.type, heading: sc.heading, rows: sc.rows, stamp: sc.stamp, intro: Boolean(sc.intro), tab: sc.tab, endpage: sc.endpage, start, end: t, segs: r.segs.map((x) => from + Math.max(0, x - 0.06)), ...said(r.words.map((w) => ({ w: w.w, s: from + w.s, e: from + w.e }))) };
+    return { type: sc.type, heading: sc.heading, rows: sc.rows, stamp: sc.stamp, intro: Boolean(sc.intro), tab: sc.tab, endpage: sc.endpage, ...(sc.pic && { pic: sc.pic }), start, end: t, segs: r.segs.map((x) => from + Math.max(0, x - 0.06)), ...said(r.words.map((w) => ({ w: w.w, s: from + w.s, e: from + w.e }))) };
   });
+  if (v.pic) { // the thumbnail first, torn off when the voice reaches the end of a phrase
+    const ends = scenes[0].words.filter((x, i, all) => all[i + 1] && (/[.!?,;:…]["”]?$/.test(x.w) || all[i + 1].s - x.e > 0.16)).map((x) => x.e + 0.06).filter((e) => e > 1.15 && e < 2.8);
+    const until = Math.min(scenes[0].end - 1, ends.sort((a, b) => Math.abs(a - 1.9) - Math.abs(b - 1.9))[0] ?? 1.9);
+    scenes[0].start = until; scenes.unshift({ type: 'say', heading: v.thumb, rows: [], stamp: '', pic: v.pic, start: 0, end: until, segs: [], words: [] });
+  }
   return { scenes, voice, chapters, duration: t };
 }
 
@@ -100,8 +104,7 @@ async function film(st, v, tl) {
 
 /** The words beside the object of line L1, L2... in pictures.txt, or beside the page the script names. */
 async function thumbnail(st, v) {
-  const [{ pic }] = dress([{ no: `L${v.no}` }], args[0]);
-  await st.load({ no: v.no, thumb: v.thumb, pages: 1, scenes: [pic ? { type: 'say', heading: '', rows: [], stamp: '', pic } : structuredClone(v.art)] });
+  await st.load({ no: v.no, thumb: v.thumb, pages: 1, scenes: [v.pic ? { type: 'say', heading: '', rows: [], stamp: '', pic: v.pic } : structuredClone(v.art)] });
   writeFileSync(`${dir(v)}/thumbnail.jpg`, await st.shoot(92));
 }
 

@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, statSync, c
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { parseLong } from './parse.mjs';
-import { sign } from './plan.mjs';
+import { furnish, sign } from './plan.mjs';
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args.splice(i, 2)[1]; };
@@ -20,7 +20,7 @@ function slug(s) {
 }
 let bad = 0;
 for (const file of args) {
-  const text = readFileSync(file, 'utf8'), lines = text.split('\n'), all = parseLong(text, file.split('/').pop());
+  const text = readFileSync(file, 'utf8'), lines = text.split('\n'), all = parseLong(text, file.split('/').pop()).map((v) => furnish(v, file));
   for (const [i, v] of all.entries()) {
     if (only.length && !only.includes(String(v.no))) continue;
     const d = `${out}/${String(v.no).padStart(4, '0')}`, name = `youtube-${String(v.no).padStart(2, '0')}-${slug(v.title)}`, tmp = `${to}/.${name}`, root = `${tmp}/${name}`;

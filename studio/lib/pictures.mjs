@@ -26,8 +26,8 @@ export function dress(posts, file) {
     const q = by.get(String(p.no)); if (!q) continue;
     const from = q.what.startsWith('=') ? by.get(q.what.slice(1).trim()) : q, f = from && join(folder, 'pictures', fileOf(from.no));
     if (!f || !existsSync(`${f}.webp`)) continue;
-    const { w, h, map } = JSON.parse(readFileSync(`${f}.json`, 'utf8'));
-    p.pic = { src: pathToFileURL(`${f}.webp`).href, w, h, map, note: q.note, shows: from.what, words: q.words, id: createHash('sha1').update(readFileSync(`${f}.webp`)).digest('hex').slice(0, 12) };
+    const { w, h, map, whole } = JSON.parse(readFileSync(`${f}.json`, 'utf8')); // whole: true for something whose lower end matters, so a close-up never cuts it off
+    p.pic = { src: pathToFileURL(`${f}.webp`).href, w, h, map, ...(whole && { whole }), note: q.note, shows: from.what, words: q.words, id: createHash('sha1').update(readFileSync(`${f}.webp`)).digest('hex').slice(0, 12) };
   }
   return posts;
 }
