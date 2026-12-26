@@ -78,7 +78,7 @@ node long/pack.mjs year-1/long-01-03.txt --to packs                # one zip for
 
 Each video gets a folder in `out/long/` with everything YouTube asks for: `video.mp4`, `thumbnail.jpg`, `captions.srt`, `youtube.txt` (title, description with chapters, tags, a first comment to pin, and the steps for uploading) and `script.txt`. The words are on the screen as well, one line at a time, and `long/figures.mjs` writes spoken numbers as figures, so "forty five dollars" is shown as $45.
 
-**In your own voice:** read `script.txt` aloud into your phone, in one go. If you stumble, stop and say the line again. Then:
+**In your own voice:** read `script.txt` aloud into your phone, in one go. If you stumble, stop and say the line again. Where it says YOUR TURN, tell a short story of your own: the picture waits, and what you said becomes its captions. Then:
 
 ```sh
 node long/render.mjs year-1/long-01-03.txt --only 1 --mine my-recording.m4a

@@ -2,10 +2,12 @@
 
 You read the script aloud in one go, on a phone if you like. This finds where each page is, keeps the last try when you
 said something twice, shortens long silences, and writes 01.wav/01.json, 02.wav/02.json ... for long/render.mjs.
+A story of your own between two pages stays in: the page before it waits on screen, and what you said becomes its captions.
 Reads the script's pages on stdin: [[part, part], ...]. Usage: python mine.py <recording> <out-dir>
 """
 import json, os, re, subprocess, sys, wave
 from concurrent.futures import ThreadPoolExecutor
+from difflib import SequenceMatcher
 
 import numpy as np
 
@@ -121,6 +123,17 @@ def settle(words, quiet):
     return words[1:-1]
 
 
+def asides(gap, near):
+    """The stretches between two pages that are your own words, and not a failed try at a page nearby."""
+    ends = [k for k in range(1, len(gap)) if gap[k][1] - gap[k - 1][2] > 0.5] + [len(gap)]
+
+    def again(span):
+        said = [h[0] for h in gap[slice(*span)]]
+        return sum(m.size for m in SequenceMatcher(None, said, near, autojunk=False).get_matching_blocks() if m.size > 2) >= 0.5 * len(said)
+
+    return [s for s in zip([0] + ends, ends) if s[1] > s[0] and not again(s)]
+
+
 def main():
     source, out = sys.argv[1], sys.argv[2]
     pages = json.load(sys.stdin)
@@ -133,6 +146,7 @@ def main():
         listen(source, memo, quiet, len(x) / RATE)
     heard = [(t, w[1], w[2], w[0]) for w in settle(json.load(open(memo)), quiet) for t in plain(w[0])]
     level = lambda t0, t1: loud[int(t0 * 200):max(int(t0 * 200) + 1, int(t1 * 200))]
+    spoken = lambda h: level(h[1] - 0.05, h[2] + 0.05).max() > speech * 0.12  # the recognizer sometimes hears words in a silence
 
     # the script, as plain tokens that remember their page, part and word
     toks, starts, said = [], [], []
@@ -158,6 +172,7 @@ def main():
 
     notes, missing = [], []
     stamp = lambda t: f"{int(t // 60)}:{int(t % 60):02d}"
+    opening = [next((when[i][2] for i, s in enumerate(said) if s[0] == p and i in when), None) for p in range(len(pages))]
     for p in range(len(pages)):
         mine = [i for i, s in enumerate(said) if s[0] == p]
         got = [i for i in mine if i in when]
@@ -166,7 +181,18 @@ def main():
             continue
         first, last = when[got[0]], when[got[-1]]
         before = heard[first[2] - 1][2] if first[2] else 0.0
-        after = heard[last[3] + 1][1] if last[3] + 1 < len(heard) else len(x) / RATE
+        end, tail = last[3] + 1, last[1]  # the first word after this page, and when its last one ends
+        own, nxt = [], next((j for j in opening[p + 1:] if j is not None), None)
+        if nxt is not None and nxt > end:  # something was said before the next page
+            gap = [h for h in heard[end:nxt] if spoken(h)]
+            spans = asides(gap, [t for t, k in toks if said[k][0] in (p, p + 1)])
+            if sum(b - a for a, b in spans) >= 12:  # a story. Anything shorter is a remark, like "okay, next one"
+                own, skipped = gap[spans[0][0]:spans[-1][1]], spans[0][0]
+                tail = own[-1][2]
+                end = next(j for j in range(end, nxt + 1) if heard[j][1] >= tail - 0.01)
+            elif sum(b - a for a, b in spans) > 1:
+                notes.append(f"after page {p + 1}: left out \"{' '.join(h[3] for a, b in spans for h in gap[a:b])}\"")
+        after = heard[end][1] if end < len(heard) else len(x) / RATE
 
         def hush(t0, t1):
             """The quietest moment between two times, as near to the middle as the silence allows."""
@@ -177,12 +203,13 @@ def main():
             return t0 + good[np.argmin(np.abs(good - len(v) / 2))] / 200
 
         a = hush(max(before, first[0] - 0.22), first[0] - 0.0) if first[0] - before > 0.05 else (before + first[0]) / 2
-        b = hush(last[1], min(after, last[1] + 0.4)) if after - last[1] > 0.05 else (last[1] + after) / 2
+        b = hush(tail, min(after, tail + 0.4)) if after - tail > 0.05 else (tail + after) / 2
         a, b = max(0.0, a), min(len(x) / RATE, b)
         drop = []
         for u, w in zip(got, got[1:]):
             j0, j1, e, s = when[u][3], when[w][2], when[u][1], when[w][0]
-            extra = [h[0] for h in heard[j0 + 1:j1]]
+            between = [h for h in heard[j0 + 1:j1] if spoken(h)]
+            extra = [h[0] for h in between]
             around = {t for t, k in toks if u - 25 <= k <= w + 25}
             if len(extra) > 1 and sum(t in around for t in extra) >= 0.6 * len(extra):
                 c0, c1 = hush(e, min(s, e + 0.35)), hush(max(e, s - 0.3), s)
@@ -191,12 +218,19 @@ def main():
                     notes.append(f"page {p + 1}: kept your last try at \"{' '.join(said[k][3] for k in range(w, min(w + 5, len(said))))}\"")
                     continue
             if extra and len(extra) > 2:
-                notes.append(f"page {p + 1}: you added \"{' '.join(h[3] for h in heard[j0 + 1:j1])}\", and it stays")
+                notes.append(f"page {p + 1}: you added \"{' '.join(h[3] for h in between)}\", and it stays")
             if s - e > 0.85 and not extra:
                 if np.percentile(level(e + 0.15, s - 0.1), 80) < speech * 0.12:
                     drop.append((e + 0.3, s - 0.25, 0.0))
                 else:
                     notes.append(f"page {p + 1}: a sound at {stamp(e)} that isn't in the script. Have a listen")
+        for u, w in zip([(0, 0, last[1])] + own, own):  # the silences in your story, and before it
+            if w is own[0] and skipped:
+                drop.append((hush(u[2], min(w[1], u[2] + 0.35)), hush(max(u[2], w[1] - 0.3), w[1]), 0.4))
+            elif w[1] - u[2] > 0.85:
+                drop.append((u[2] + 0.3, w[1] - 0.25, 0.0))
+        if own:
+            notes.append(f"page {p + 1}: your own story stays, {own[-1][2] - own[0][1]:.0f} seconds, from \"{' '.join(h[3] for h in own[:4])}\" to \"{' '.join(h[3] for h in own[-3:])}\"")
         run = []
         for i in mine + [None]:
             if i is not None and i not in when:
@@ -238,6 +272,11 @@ def main():
             e = max(e, s)
             words.append({"w": said[i][3], "s": round(s, 3), "e": round(e, 3)})
             end = e
+        for u, h in zip([None] + own, own):
+            if not u or u[1:] != h[1:]:  # one word can be two tokens
+                s, e = max(moved(h[1]), end), max(moved(h[2]), end)
+                words.append({"w": h[3], "s": round(s, 3), "e": round(e, 3)})
+                end = e
         parts = [next(n for n, i in enumerate(mine) if said[i][1] == q) for q in range(len(pages[p]))]
         y = np.concatenate(pieces)
         with wave.open(f"{out}/{p + 1:02d}.wav", "wb") as f:

@@ -85,9 +85,12 @@ export function script(v, tl) {
 ${tl ? `About ${Math.round(tl.duration / 60)} minutes` : ''}
 
 HOW TO RECORD IT IN YOUR OWN VOICE
-Read it out loud once, and change anything you wouldn't say. Then record the whole thing on your phone, in one go, in a quiet room.
-Leave a second of silence between pages. If you trip over a line, stop, breathe, and say the whole line again.
-The number in front of each part is the picture that goes with it (cards/01.jpg, cards/02.jpg and so on).
+1. Read it out loud once. If there's a line you'd never say, change it here and in source.txt, so the captions match your words.
+2. Record the whole thing on your phone, in one go, in a quiet room. Leave a second of silence between pages.
+3. If you trip over a line, stop, breathe, and say the whole line again. The bad try gets cut out.
+4. Where it says YOUR TURN, tell a short story of your own. The picture waits until you finish. Or skip it.
+5. Give Claude the recording and source.txt, and ask for this video in your own voice.
+The number in front of each part is the number of its picture. WORTH FILMING is only an idea, if you want to add a clip of your own later.
 
 ${v.chapters.map((c) => `==== ${c.title} ====\n\n${c.scenes.map((s) => { n++; return `[${pad(n)}]  ${s.voice.join('\n      ')}`; }).join('\n\n')}${c.you ? `\n\n      YOUR TURN: ${c.you}` : ''}${c.film ? `\n\n      WORTH FILMING: ${c.film}` : ''}`).join('\n\n\n')}
 `;
