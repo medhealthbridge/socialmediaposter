@@ -30,13 +30,15 @@ export const connector = {
       { key: 'clientSecret', label: 'Client secret', secret: true },
     ],
     docs: 'https://developers.tiktok.com/apps',
+    legal: true,
     steps: [
       'At TikTok for Developers, create an app and add the “Content Posting API” product. Turn on “Direct Post”.',
       'Add the Login Kit product, and under it add the Redirect URI shown below (needs HTTPS).',
       'Request the scopes user.info.basic and video.publish.',
       'To post pictures, open “URL properties” and verify the domain this app runs on (TikTok gives you one DNS record to add). Videos don’t need it.',
+      'It also asks for a terms and a privacy policy address. Use the two shown below.',
       'Copy the Client key and Client secret here.',
-      'Note: until TikTok audits your app, every post it makes is visible only to you. That is TikTok’s rule, not a bug.',
+      'Until TikTok audits the app, it can only post from a TikTok account that’s set to private, and only you see those posts. That’s TikTok’s rule. Until then, post there by hand.',
     ],
   },
   start({ app, redirectUri, state, challenge }) {
@@ -97,7 +99,7 @@ export const provider = {
     return [{
       key: 'privacyLevel',
       label: 'Who can see your TikTok posts',
-      hint: 'TikTok requires you to choose this yourself. Until TikTok audits your app, only “Only me” works.',
+      hint: 'TikTok wants you to choose this yourself. Until TikTok audits your app, only “Only me” works, and your TikTok account has to be private.',
       value: c.privacyLevel ?? null,
       choices: (info.privacy_level_options || []).map((v) => ({ value: v, label: PRIVACY_LABEL[v] || v })),
     }];

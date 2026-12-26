@@ -21,6 +21,7 @@ export function appSetup(connectorId, { thenConnect = false } = {}) {
       ${needsHttps && !https ? `<div class="callout warn">${icon('alert')}<div>${esc(c.label)} requires an <b>https://</b> address. Put Social Poster behind HTTPS (e.g. a domain with Caddy, or a Cloudflare Tunnel) and set it in <a href="#/settings?s=general">Settings → General</a> first.</div></div>` : ''}
       <ol class="steps">${c.app.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
       <label class="field">Callback / redirect URL <span class="hint">paste this into the developer portal</span>${copyBox(cur.redirectUri)}</label>
+      ${c.app.legal ? `<div class="grid-2"><label class="field">Privacy policy address${copyBox(`${state.settings.effectiveUrl}/privacy.html`)}</label><label class="field">Terms address${copyBox(`${state.settings.effectiveUrl}/terms.html`)}</label></div>` : ''}
       <a class="btn sm" href="${esc(c.app.docs)}" target="_blank" rel="noopener" style="justify-self:start">${icon('ext')} Open developer portal</a>
       <div class="grid-2">${c.app.fields.map((f) => `<label class="field">${esc(f.label)}<input type="${f.secret ? 'password' : 'text'}" data-k="${f.key}" value="${esc(cur[f.key] || '')}" placeholder="${esc(f.placeholder || '')}" autocomplete="off"></label>`).join('')}</div>`,
       actions: [{ label: 'Cancel' }, { label: thenConnect ? 'Save & connect' : 'Save', kind: 'primary', onClick: async (d) => {

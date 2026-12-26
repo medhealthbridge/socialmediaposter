@@ -363,11 +363,12 @@ test('TikTok reports its own error bodies, which arrive with HTTP 200', async ()
 });
 
 test('YouTube: resumable upload, title from the first line, visibility choice, stats', async () => {
+  let seen = 'unlisted';
   const fake = await fakeServer({
     'POST /token': (c) => ({ access_token: c.form.grant_type === 'refresh_token' ? 'new' : 'tok', refresh_token: 'r', expires_in: 3600 }),
     'GET /youtube/v3/channels': { items: [{ id: 'CH1', snippet: { title: 'My Channel', customUrl: '@mych', thumbnails: { default: { url: 'https://y/a.jpg' } } } }] },
     'POST /upload/youtube/v3/videos': { status: 200, headers: { location: 'RESUMABLE' }, body: {} },
-    'PUT /resume': { id: 'VID9' },
+    'PUT /resume': () => ({ status: 200, body: { id: 'VID9', status: { privacyStatus: seen } } }),
     'GET /youtube/v3/videos': { items: [{ statistics: { viewCount: '120', likeCount: '7', commentCount: '2' } }] },
   });
   Object.assign(YT.endpoints, { auth: fake.url, token: fake.url, api: fake.url });
@@ -390,7 +391,11 @@ test('YouTube: resumable upload, title from the first line, visibility choice, s
   assert.match((await svc.problems(u1, { text: 'x'.repeat(120) + '\nbody', media: [m.id], accountIds: [acc.id] })).join(), /100 characters or fewer/);
   assert.match((await svc.problems(u1, { text: 'Stock sheet\n=IF(B2<=C2,1,0)', media: [m.id], accountIds: [acc.id] })).join(), /< and > signs/);
   const post = await svc.createPost(u1, { text: 'My holiday video\nShot last week.', media: [m.id], accountIds: [acc.id], publishNow: true });
+  seen = 'private';
+  const other = await svc.createPost(u1, { text: 'Another one', media: [m.id], accountIds: [acc.id], publishNow: true });
   globalThis.fetch = realFetch;
+  assert.equal(other.status, 'published');
+  assert.match(other.deliveries[0].error, /YouTube made it private and you chose unlisted/);
   assert.equal(post.status, 'published', JSON.stringify(post.deliveries));
   const init = fake.find('POST', '/upload/youtube/v3/videos')[0];
   assert.equal(init.json.snippet.title, 'My holiday video');
@@ -398,6 +403,7 @@ test('YouTube: resumable upload, title from the first line, visibility choice, s
   assert.equal(init.json.status.privacyStatus, 'unlisted');
   assert.equal(init.headers['x-upload-content-length'], String(MP4.length));
   assert.equal(post.deliveries[0].remote_url, 'https://www.youtube.com/watch?v=VID9');
+  assert.equal(post.deliveries[0].error, null, 'nothing to say when YouTube did what was asked');
   await analytics.refreshMetrics({ uid: u1 });
   assert.deepEqual((await svc.getPost(u1, post.id)).deliveries[0].metrics, { likes: 7, replies: 2, reposts: 0, views: 120 });
   await fake.close();

@@ -100,6 +100,7 @@ export async function render(root, params) {
         </section>
 
         <div class="problems" id="problems"></div>
+        <p class="hint" id="tiktokTerms" hidden></p>
         <div class="footer-bar">
           ${s.id ? `<a class="btn ghost" href="#/queue">Cancel</a>` : ''}
           <button class="btn primary" id="submit">Post now</button>
@@ -258,9 +259,15 @@ export async function render(root, params) {
       : s.promo === 'own' ? (label.length ? 'TikTok will show “Promotional content” on it.' : 'Only TikTok has a label for this.')
       : [label.length ? `${names(label)} will show that it’s a paid partnership.` : '', rest.length ? `${names(rest)}: say it in the caption, for example with #ad.` : ''].filter(Boolean).join(' ') || 'TikTok, YouTube, Instagram and X have a label for this.';
   }
+  /** TikTok wants this sentence next to the button. */
+  function renderTikTokTerms() {
+    const legal = (page, name) => `<a href="https://www.tiktok.com/legal/page/global/${page}/en" target="_blank" rel="noopener">${name}</a>`, box = $('#tiktokTerms', root);
+    box.hidden = !selected().some((a) => a.type === 'tiktok');
+    box.innerHTML = `By posting, you agree to TikTok’s ${s.promo === 'paid' ? `${legal('bc-policy', 'Branded Content Policy')} and ` : ''}${legal('music-usage-confirmation', 'Music Usage Confirmation')}. It can take a few minutes before the post shows on your profile.`;
+  }
   $('#promo', root).onchange = (e) => { s.promo = e.target.value; update(); };
 
-  function update() { renderCounts(); renderPreviews(); renderAiNote(); renderPromoNote(); checkProblems(); persist(); }
+  function update() { renderCounts(); renderPreviews(); renderAiNote(); renderPromoNote(); renderTikTokTerms(); checkProblems(); persist(); }
   ta.oninput = () => { s.text = ta.value; update(); };
   $('#notes', root).oninput = (e) => { s.notes = e.target.value; persist(); };
 

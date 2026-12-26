@@ -20,12 +20,15 @@ export const connector = {
       { key: 'version', label: 'Graph API version (optional)', optional: true, placeholder: DEFAULT_VERSION },
     ],
     docs: 'https://developers.facebook.com/apps',
+    legal: true,
     steps: [
       'At Meta for Developers, create an app (type “Business”, or use case “Manage everything on your Page” + “Manage messaging & content on Instagram”).',
       'Add “Facebook Login for Business”. Under its Settings, add the Valid OAuth Redirect URI shown below (needs HTTPS).',
       'Instagram must be a Professional (Business/Creator) account linked to one of your Facebook Pages.',
-      'While the app is in Development mode it works for you (an app admin) without App Review — perfect for personal use.',
-      'Copy the App ID and App Secret (Settings → Basic) here.',
+      'Copy the App ID and App Secret (App settings → Basic) here. On that same page, fill in the privacy policy address shown below.',
+      'Before your first real post, take the app live: Publish → Go live, or the App Mode switch at the top. Until then, only people with a role on the app can see what it posts.',
+      'You don’t need App Review if you only connect Pages and Instagram accounts that you manage yourself.',
+      'To check, open your first post’s link in a private window. If it isn’t there, the app isn’t live yet.',
     ],
   },
   start({ app, redirectUri, state }) {

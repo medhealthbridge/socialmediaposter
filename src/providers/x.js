@@ -20,7 +20,8 @@ export const connector = {
     ],
     docs: 'https://developer.x.com/en/portal/dashboard',
     steps: [
-      'Open the X Developer Portal and create a Project + App (posting needs at least the Free tier; reading metrics needs a paid tier).',
+      'Open the X Developer Portal and create a Project + App. X charges for this: about 1.5 cents a post, or 20 cents if there’s a link in it. You buy credits first, and you can set a limit.',
+      'Refreshing the figures costs about half a cent for each post, once a day at most.',
       'In the app, open “User authentication settings” → Set up. App permissions: Read and write. Type of App: Web App (confidential client).',
       'Paste the Callback URI shown below, and your site URL as Website URL. Save.',
       'Copy the OAuth 2.0 Client ID and Client Secret here.',

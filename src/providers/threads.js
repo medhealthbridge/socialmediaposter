@@ -13,11 +13,13 @@ export const connector = {
       { key: 'clientSecret', label: 'Threads App Secret', secret: true },
     ],
     docs: 'https://developers.facebook.com/apps',
+    legal: true,
     steps: [
       'At Meta for Developers, create an app with the “Access the Threads API” use case.',
       'In the use case settings, enable threads_basic and threads_content_publish, and add the Redirect Callback URL shown below (needs HTTPS).',
       'Under App roles → Roles, add your Threads account as a Threads Tester and accept the invite in the Threads app (Settings → Account → Website permissions).',
       'Copy the Threads App ID and Threads App Secret here.',
+      'Open your first post’s link in a private window. If it isn’t there, take the app live: Publish → Go live. It asks for the privacy policy address shown below.',
     ],
   },
   start({ app, redirectUri, state }) {

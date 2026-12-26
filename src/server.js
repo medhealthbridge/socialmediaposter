@@ -77,6 +77,12 @@ function buildRoutes({ svc, auth, feeds, analytics, ai, oauth, mcp, events, agen
 
   r('GET', '/api/auth/status', async ({ me }) => ({ needsSetup: (await auth.userCount()) === 0, user: me }), { public: true });
 
+  // Shown on the public privacy page. It stays empty until the owner types something in Settings.
+  r('GET', '/api/contact', async () => {
+    const owner = await svc.db.get('SELECT id FROM users WHERE is_admin=1 ORDER BY id LIMIT 1');
+    return { contact: (owner && (await svc.settings.get(owner.id, 'contact'))) || '' };
+  }, { public: true });
+
   // Everything the UI needs on load. Also refreshes long-lived tokens when needed.
   r('GET', '/api/bootstrap', async ({ uid, me, req }) => {
     await svc.settings.noteOrigin(uid, originOf(req));

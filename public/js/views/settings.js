@@ -27,9 +27,16 @@ export async function render(root, qs) {
         <label class="field">Public URL<input type="url" id="pub" value="${esc(s.publicUrl)}" placeholder="${esc(s.effectiveUrl)}"></label>
         <p class="hint">Currently using: <code>${esc(s.effectiveUrl)}</code>${s.publicUrl ? '' : ' (detected from your browser)'}</p>
         <div><button class="btn primary" id="savePub">Save</button></div>
+      </div>
+      <div class="card card-pad form">
+        <h2>Privacy page</h2>
+        <p class="text-2">Meta, TikTok, Google and Pinterest ask for a public privacy page. <a href="/privacy.html" target="_blank" rel="noopener">Yours is here</a>, and there’s a <a href="/terms.html" target="_blank" rel="noopener">terms page</a> too. Read both before you use them.</p>
+        <label class="field">How people can reach you <span class="hint">anyone can see this: an email address, or a link to your page</span><input type="text" id="contact" value="${esc(s.contact)}" maxlength="200" autocomplete="off"></label>
+        <div><button class="btn primary" id="saveContact">Save</button></div>
       </div>`, () => {
         $('#tz').onchange = async (e) => { await api('/me', { method: 'PUT', body: { tz: e.target.value } }); await refresh(); toast('Timezone saved', 'ok'); };
         $('#alerts').onchange = async (e) => save({ alertsAccountId: e.target.value || null });
+        $('#saveContact').onclick = busy($('#saveContact'), async () => { await save({ contact: $('#contact').value }); draw(); });
         $('#savePub').onclick = busy($('#savePub'), async () => { await save({ publicUrl: $('#pub').value }); draw(); });
       }];
     },

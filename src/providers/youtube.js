@@ -12,12 +12,14 @@ export const connector = {
       { key: 'clientSecret', label: 'Client secret', secret: true },
     ],
     docs: 'https://console.cloud.google.com/apis/credentials',
+    legal: true,
     steps: [
       'In Google Cloud Console create a project, then enable the “YouTube Data API v3” under APIs & Services → Library.',
-      'OAuth consent screen: User type External, fill in the app name and your email, and add yourself under Test users.',
+      'Set up the OAuth consent screen. If all your channels are under the Google account you’re using now, choose the user type Personal.',
+      'If they aren’t, choose External and press “Publish app”. While it says Testing, Google signs this app out after 7 days.',
       'Credentials → Create credentials → OAuth client ID → Web application. Add the Authorized redirect URI shown below.',
       'Copy the Client ID and Client secret here.',
-      'Note: until Google audits your project, uploads stay private on YouTube. That is Google’s rule, not a bug.',
+      'If Google says it hasn’t verified the app, that’s this one, the app you just made. Choose Advanced, then go on.',
     ],
   },
   start({ app, redirectUri, state, challenge }) {
@@ -67,7 +69,7 @@ export const provider = {
     return [{
       key: 'privacyStatus',
       label: 'Who can see your uploads',
-      hint: 'Until Google audits your project, YouTube forces uploads to Private whatever you pick here.',
+      hint: 'Choose Public if you want people to find your videos. YouTube stopped making uploads from small apps private in November 2026.',
       value: config.privacyStatus ?? null,
       choices: [{ value: 'private', label: 'Private (only you)' }, { value: 'unlisted', label: 'Unlisted (anyone with the link)' }, { value: 'public', label: 'Public' }],
     }];
@@ -92,7 +94,10 @@ export const provider = {
     if (!location) throw new ProviderError('502 YouTube did not start the upload', 502);
     const { data } = await request(location, { once: true, method: 'PUT', headers: { 'content-type': video.mime }, body: await video.read(), timeout: 900_000 });
     if (!data.id) throw new ProviderError('502 YouTube did not return a video id', 502);
-    return { id: data.id, url: `https://www.youtube.com/watch?v=${data.id}` };
+    // YouTube may still choose something else, for example because of the channel's own settings.
+    const seen = data.status?.privacyStatus, want = c.privacyStatus || 'private';
+    const note = seen && seen !== want ? `it’s up, but YouTube made it ${seen} and you chose ${want}. Change it in YouTube Studio.` : undefined;
+    return { id: data.id, url: `https://www.youtube.com/watch?v=${data.id}`, note };
   },
 
   async metrics({ config, app, remoteId, saveConfig }) {

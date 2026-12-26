@@ -452,3 +452,8 @@ svg.i.rot90 { transform: rotate(90deg); }
 input[type=range] { accent-color: var(--accent); width: 100%; }
 .thumb .crop { position: absolute; right: 4px; bottom: 4px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(0,0,0,.65); color: #fff; cursor: pointer; display: grid; place-items: center; padding: 0; }
 .thumb .crop svg.i { width: 13px; height: 13px; }
+.legal { display: flex; gap: 16px; justify-content: center; }
+/* The public privacy and terms pages. */
+.plain { max-width: 68ch; margin: 0 auto; padding: 40px 20px 64px; font-size: 16px; line-height: 1.6; overflow-wrap: break-word; }
+.plain h1 { font-size: 28px; margin: 0 0 12px; } .plain h2 { font-size: 19px; margin: 32px 0 8px; }
+.plain ul, .plain ol { padding-left: 24px; margin: 8px 0; } .plain li { margin: 8px 0; } .plain .small { margin-top: 32px; font-size: 14px; }

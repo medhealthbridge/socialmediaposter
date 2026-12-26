@@ -66,6 +66,36 @@ test('setup, login, admin-only users, CSRF, settings secrets never returned', as
   srv.closeAllConnections(); srv.close();
 });
 
+test('privacy and terms pages open without a login, and show only the contact the owner typed in', async () => {
+  const { srv, call, base } = await boot();
+  assert.deepEqual((await call('/api/contact')).json, { contact: '' }, 'nobody has an account yet');
+  const { cookie: c } = await call('/api/auth/signup', { method: 'POST', body: { email: 'me@x.io', password: 'longenough' } });
+  for (const p of ['/privacy.html', '/terms.html']) {
+    const r = await call(p);
+    assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/html/);
+    assert.match(r.text, /id="contact"/); assert.doesNotMatch(r.text, /me@x\.io/);
+  }
+  assert.match((await call('/privacy.html')).text, /id="delete"/);
+  assert.equal((await call('/js/contact.js')).status, 200);
+  assert.deepEqual((await call('/api/contact')).json, { contact: '' }, 'the login email is never shown by itself');
+
+  await call('/api/users', { method: 'POST', cookie: c, body: { email: 'friend@x.io', password: 'friendpass1' } });
+  const friend = await call('/api/auth/login', { method: 'POST', body: { email: 'friend@x.io', password: 'friendpass1' } });
+  await call('/api/settings', { method: 'PUT', cookie: friend.cookie, headers: { origin: base }, body: { contact: 'friend@x.io' } });
+  assert.deepEqual((await call('/api/contact')).json, { contact: '' }, 'only the owner decides');
+  const s = await call('/api/settings', { method: 'PUT', cookie: c, headers: { origin: base }, body: { contact: '  hello@shop.example\n' + 'x'.repeat(300) } });
+  assert.equal(s.json.contact.length, 200);
+  await call('/api/settings', { method: 'PUT', cookie: c, headers: { origin: base }, body: { contact: ' hello@shop.example ' } });
+  assert.deepEqual((await call('/api/contact')).json, { contact: 'hello@shop.example' });
+  await call('/api/settings', { method: 'PUT', cookie: c, headers: { origin: base }, body: { contact: '' } });
+  assert.deepEqual((await call('/api/contact')).json, { contact: '' });
+
+  // The networks that ask for these pages say so in their steps.
+  const { connectors } = (await call('/api/bootstrap', { cookie: c })).json;
+  assert.deepEqual(Object.values(connectors).filter((x) => x.app?.legal).map((x) => x.id).sort(), ['meta', 'pinterest', 'threads', 'tiktok', 'youtube']);
+  srv.closeAllConnections(); srv.close();
+});
+
 test('posting flow over HTTP, media upload/serve with ranges, exports, OAuth errors', async () => {
   const { srv, call } = await boot();
   const { cookie: c } = await call('/api/auth/signup', { method: 'POST', body: { email: 'me@x.io', password: 'longenough' } });

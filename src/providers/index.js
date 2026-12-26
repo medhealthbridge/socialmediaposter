@@ -31,6 +31,6 @@ export function publicProviders() {
 export function publicConnectors() {
   return Object.fromEntries(Object.values(connectors).map((c) => [c.id, {
     id: c.id, label: c.label, input: c.input || null,
-    app: c.app ? { fields: c.app.fields, docs: c.app.docs, steps: c.app.steps } : null,
+    app: c.app ? { fields: c.app.fields, docs: c.app.docs, steps: c.app.steps, legal: !!c.app.legal } : null,
   }]));
 }

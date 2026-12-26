@@ -75,6 +75,7 @@ export function createSettings(db, vault) {
       const lastCronAt = await s.get(uid, 'lastCronAt');
       return {
         publicUrl: (await s.get(uid, 'publicUrl')) || '',
+        contact: (await s.get(uid, 'contact')) || '',
         lastCronAt,
         // "Working" means a timer actually called us recently — not just that it was set up.
         autoPublish: !!lastCronAt && Date.now() - new Date(lastCronAt).getTime() < 3 * 3600e3,
@@ -104,6 +105,7 @@ export function createSettings(db, vault) {
         }
         await s.set(uid, 'publicUrl', u || null);
       }
+      if ('contact' in patch) await s.set(uid, 'contact', String(patch.contact ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) || null);
       if ('alertsAccountId' in patch) {
         const aid = patch.alertsAccountId ? Number(patch.alertsAccountId) : null;
         // Sending alerts re-checks this anyway, so a stray id is harmless — but saving one

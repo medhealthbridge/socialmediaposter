@@ -13,10 +13,12 @@ export const connector = {
       { key: 'clientSecret', label: 'App secret key', secret: true },
     ],
     docs: 'https://developers.pinterest.com/apps/',
+    legal: true,
     steps: [
       'At Pinterest developers, create an app (you need a free Pinterest business account — you can convert your personal one).',
       'Add the Redirect URI shown below to the app’s redirect URIs (needs HTTPS).',
-      'Trial access is enough to post to your own boards; you only need a review to go beyond that.',
+      'It asks for a privacy policy address. Use the one shown below.',
+      'Ask for Standard access before you rely on it: choose Upgrade on your app, and send the short screen recording they ask for. With Trial access, only you can see the pins it makes.',
       'Copy the App ID and App secret key here.',
     ],
   },

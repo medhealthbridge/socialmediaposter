@@ -26,6 +26,7 @@ function authScreen(needsSetup) {
     <label class="field">Email<input type="email" name="email" autocomplete="username" required></label>
     <label class="field">Password${needsSetup ? ' <span class="hint">at least 8 characters</span>' : ''}<input type="password" name="password" autocomplete="${needsSetup ? 'new-password' : 'current-password'}" required minlength="${needsSetup ? 8 : 1}"></label>
     <button class="btn primary block">${needsSetup ? 'Create account' : 'Log in'}</button>
+    <p class="small legal"><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></p>
   </form></div>`;
   $('#auth').onsubmit = async (e) => {
     e.preventDefault();
